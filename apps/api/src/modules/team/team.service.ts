@@ -1,5 +1,5 @@
 import { projectPeriodWindowsSql } from '../../common/timezone.util';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { User, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PermissionsService } from '../../common/permissions/permissions.service';
@@ -137,15 +137,43 @@ export class TeamService {
     // Проверяем И существующий набор проектов цели, И новый dto.projectIds — update делает
     // полную замену набора (см. ниже), частичное обновление могло бы иначе тихо снять доступ
     // оператора к проекту вне зоны видимости оператор-админа, о котором тот даже не узнал бы.
+    //
+    // Исключение (2026-11-16, тимлид не мог назначить проекты оператору, у которого был ещё один
+    // проект вне его зоны): если тимлид меняет ТОЛЬКО проекты оператора, проекты вне его зоны не
+    // проверяем и не трогаем — они сохраняются как были (preservedProjectIds ниже), а сам тимлид
+    // может выдать/снять только свои. Смена роли, блокировка, email/пароль такого оператора
+    // по-прежнему запрещены: они влияют на работу в чужих проектах.
     const existingAccessForScope = await this.prisma.projectAccess.findMany({ where: { userId }, select: { projectId: true } });
-    await assertOperatorAdminScope(
-      this.prisma,
-      requesterId,
-      requesterRole,
-      (dto.role ?? member.role) as UserRole,
-      existingAccessForScope.map((a) => a.projectId),
-      dto.projectIds,
-    );
+    let preservedProjectIds: string[] = [];
+    const projectsOnlyEdit =
+      requesterRole === UserRole.OPERATOR_ADMIN &&
+      dto.projectIds !== undefined &&
+      Object.entries(dto).every(([k, v]) => v === undefined || ['projectIds', 'projectPermissions', 'domainsPermissions'].includes(k));
+    let scopedProjectIds = dto.projectIds;
+    if (projectsOnlyEdit) {
+      await assertOperatorAdminScope(this.prisma, requesterId, requesterRole, member.role as UserRole);
+      const own = await this.prisma.projectAccess.findMany({ where: { userId: requesterId }, select: { projectId: true } });
+      const ownIds = new Set(own.map((a) => a.projectId));
+      preservedProjectIds = existingAccessForScope.map((a) => a.projectId).filter((id) => !ownIds.has(id));
+      // Диалог присылает и уже выданные чужие проекты (тимлид их не видит) — их просто
+      // пропускаем. Выдать НОВЫЙ проект вне своей зоны тимлид не может.
+      const outside = dto.projectIds!.filter((id) => !ownIds.has(id));
+      if (outside.some((id) => !preservedProjectIds.includes(id)) || dto.projectPermissions?.some((p) => !ownIds.has(p.projectId))) {
+        throw new ForbiddenException('Нельзя выдать доступ к проекту вне вашей зоны ответственности');
+      }
+      scopedProjectIds = dto.projectIds!.filter((id) => ownIds.has(id));
+    } else {
+      await assertOperatorAdminScope(
+        this.prisma,
+        requesterId,
+        requesterRole,
+        (dto.role ?? member.role) as UserRole,
+        existingAccessForScope.map((a) => a.projectId),
+        dto.projectIds,
+      );
+    }
+    // Итоговый набор доступа: выбранное + сохранённые проекты вне зоны тимлида.
+    const nextProjectIds = scopedProjectIds ? [...new Set([...scopedProjectIds, ...preservedProjectIds])] : undefined;
 
     // Guard rail: нельзя деактивировать/понизить последнего активного Owner компании —
     // иначе компания могла бы остаться без единого владельца.
@@ -185,14 +213,14 @@ export class TeamService {
         // позже тихо воскресило бы старый набор прав в обход seedDefaultsIfEmpty (тот сеет
         // дефолт только когда строк 0 — а они не были бы 0, если бы мы их не почистили здесь).
         const existingAccess = await tx.projectAccess.findMany({ where: { userId }, select: { projectId: true } });
-        const removedProjectIds = existingAccess.map((a) => a.projectId).filter((id) => !dto.projectIds!.includes(id));
+        const removedProjectIds = existingAccess.map((a) => a.projectId).filter((id) => !nextProjectIds!.includes(id));
 
         await tx.projectAccess.deleteMany({ where: { userId } });
         if (removedProjectIds.length > 0) {
           await tx.userPermission.deleteMany({ where: { userId, projectId: { in: removedProjectIds } } });
         }
-        if (becomesRestricted && dto.projectIds.length > 0) {
-          await tx.projectAccess.createMany({ data: dto.projectIds.map((projectId) => ({ userId, projectId })) });
+        if (becomesRestricted && nextProjectIds!.length > 0) {
+          await tx.projectAccess.createMany({ data: nextProjectIds!.map((projectId) => ({ userId, projectId })) });
         } else if (!becomesRestricted) {
           // Переход в ADMIN — elevated, ProjectAccess/UserPermission ему не нужны вообще.
           await tx.userPermission.deleteMany({ where: { userId } });
@@ -221,7 +249,7 @@ export class TeamService {
     });
 
     if (becomesRestricted) {
-      const projectIds = dto.projectIds ?? (await this.prisma.projectAccess.findMany({ where: { userId }, select: { projectId: true } })).map((a) => a.projectId);
+      const projectIds = scopedProjectIds ?? (await this.prisma.projectAccess.findMany({ where: { userId }, select: { projectId: true } })).map((a) => a.projectId);
       await this.permissionsService.applyProjectPermissions(userId, updated.role, projectIds, dto.projectPermissions, dto.domainsPermissions);
     }
 
