@@ -21,6 +21,7 @@ import {
   BarChart3,
   BookOpen,
   Contact,
+  History,
   MessagesSquare,
   X,
   type LucideIcon,
@@ -30,7 +31,7 @@ import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
 import { canUseChats } from '@/lib/chat';
 import { useUiStore } from '@/store/ui.store';
-import { hasAnyPermission, Permission } from '@/lib/permissions';
+import { hasAnyPermission, isElevatedUser, Permission } from '@/lib/permissions';
 
 interface NavItem {
   href: string;
@@ -75,6 +76,8 @@ const navItems: NavItem[] = [
   { href: '/team', label: 'Команда', icon: Users, ownerAdminOnly: true },
   // Журнал реквизитов (запрос пользователя 2026-08-29) — та же гейтовка, что в классике.
   { href: '/payment-details-log', label: 'Журнал реквизитов', icon: Contact, ownerOnly: true },
+  // Журнал действий сотрудников (2026-11-24) — владелец/админ/супер-админ, без тимлида (как и API).
+  { href: '/activity-log', label: 'Журнал действий', icon: History, visibleFor: isElevatedUser },
   { href: '/billing', label: 'Подписка', icon: CreditCard },
   { href: '/docs', label: 'Документация', icon: BookOpen },
   { href: '/settings', label: 'Настройки', icon: Settings },

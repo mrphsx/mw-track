@@ -2949,3 +2949,38 @@ model ExternalApiLog {
   @@unique([projectId, eventId])
   @@index([projectId, createdAt])
 }
+
+// Журнал действий сотрудников (запрос пользователя 2026-11-24: "добавь логирование всех событий,
+// чтобы в будущем понимать кто что делал" — после того как перенос лендинга на другой домен убил
+// рекламную ссылку и выяснять автора пришлось по nginx-логам и refresh-токенам). Пишется глобальным
+// ActivityLogInterceptor на каждый изменяющий запрос сотрудника (+ входы, выгрузки CSV/ZIP).
+// targets — названия затронутых объектов, снятые ДО выполнения запроса (после удаления их уже не
+// узнать). Чистый лог: без deletedAt, не в modelsWithCompany (каждый запрос фильтрует companyId
+// явно), старые строки удаляет ActivityLogCron. impersonatorId — супер-админ, вошедший из админки
+// под владельцем («Войти как Owner»).
+model UserActionLog {
+  id             String   @id @default(cuid())
+  companyId      String
+  userId         String?
+  impersonatorId String?
+  method         String
+  route          String
+  section        String
+  path           String
+  params         Json?
+  query          Json?
+  body           Json?
+  targets        Json?
+  projectId      String?
+  statusCode     Int
+  errorMessage   String?  @db.Text
+  durationMs     Int
+  ip             String?
+  userAgent      String?  @db.Text
+  searchText     String   @db.Text
+  createdAt      DateTime @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([companyId, userId, createdAt])
+  @@index([companyId, projectId, createdAt])
+}

@@ -253,7 +253,7 @@ export class AdminCompanyService {
   // access-токен/redis-код готовит AuthService.startImpersonation — этот метод только
   // проверяет права (через @Roles(SUPER_ADMIN) в контроллере) и логирует.
   async impersonate(companyId: string, adminUserId: string) {
-    const { code, targetUserId, targetUserEmail } = await this.authService.startImpersonation(companyId);
+    const { code, targetUserId, targetUserEmail } = await this.authService.startImpersonation(companyId, adminUserId);
 
     await this.prisma.adminActionLog.create({
       data: {

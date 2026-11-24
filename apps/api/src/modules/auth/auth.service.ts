@@ -196,7 +196,7 @@ export class AuthService {
   // этого не нужен.
   // Возвращает не только {code}, а и данные владельца — AdminCompanyService.impersonate нужен
   // targetUserId/targetUserEmail для синхронного audit-лога сразу, без повторного похода в БД.
-  async startImpersonation(companyId: string): Promise<{ code: string; targetUserId: string; targetUserEmail: string }> {
+  async startImpersonation(companyId: string, impersonatorId?: string): Promise<{ code: string; targetUserId: string; targetUserEmail: string }> {
     const owner = await this.prisma.user.findFirst({
       where: { companyId, role: 'OWNER', deletedAt: null, isActive: true },
       include: { company: true },
@@ -205,7 +205,7 @@ export class AuthService {
       throw new BadRequestException('У компании нет активного владельца — некого впустить');
     }
 
-    const accessToken = this.signAccessToken(owner, IMPERSONATION_ACCESS_TOKEN_TTL);
+    const accessToken = this.signAccessToken(owner, IMPERSONATION_ACCESS_TOKEN_TTL, impersonatorId);
     const code = randomUUID();
     await this.redis.set(
       `impersonation:${code}`,
@@ -230,11 +230,12 @@ export class AuthService {
 
   // Вынесено из issueTokens, чтобы startImpersonation ниже подписывал access-токен ровно тем
   // же способом (тот же секрет/TTL/форма payload), не дублируя опции jwt.sign в двух местах.
-  private signAccessToken(user: User, expiresIn: JwtSignOptions['expiresIn'] = '15m'): string {
+  private signAccessToken(user: User, expiresIn: JwtSignOptions['expiresIn'] = '15m', impersonatorId?: string): string {
     const payload: JwtPayload = {
       sub: user.id,
       companyId: user.companyId,
       role: user.role,
+      ...(impersonatorId ? { imp: impersonatorId } : {}),
     };
     return this.jwt.sign(payload, {
       secret: this.config.get<string>('JWT_SECRET'),

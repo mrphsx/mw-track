@@ -10,6 +10,8 @@ export interface AuthUser {
   userId: string;
   companyId: string;
   role: UserRole;
+  // Задан только в сессии «Войти как Owner» из админки — id супер-админа (см. JwtPayload.imp).
+  impersonatorId?: string;
 }
 
 // @CurrentUser() — получить request.user (userId, companyId, role из JWT payload)
