@@ -482,3 +482,11 @@ On 2026-12-01, the Telegram redirect domain was moved to `rcrreeedirectt.click`.
 - Certificate: Let's Encrypt via `certbot certonly --webroot -w /var/www/certbot`. A new deploy hook, `/etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh`, reloads nginx after renewal, and the renewal dry-run passed.
 - App: `TG_REDIRECT_BASE_URL=https://rcrreeedirectt.click` in `.env.prod`, applied with `pm2 restart ecosystem.config.js --only trafficcrm-api --update-env` followed by `pm2 save`.
 - Verified on a real landing: the join link now points at the new domain, and `/tg-redirect` answers `302 tg://join?invite=…` with `no-store`.
+
+The same day, a daily database backup to Telegram shipped ("бот тг, который будет отправлять мне бэкапы базы… каждый день в 00:00 по мск… сам файл").
+- Bot: @mwtrack_backup_bot. It sends only to `BACKUP_CHAT_ID` (811454004) and has no webhook or polling, so it answers no one.
+- Config in `.env.prod` (not in git): `BACKUP_BOT_TOKEN`, `BACKUP_CHAT_ID`.
+- Cron: `/etc/cron.d/mw-track-db-backup` at 21:00 UTC (00:00 MSK). Log: `/var/log/mw-track-db-backup.log`.
+- `scripts/db-backup-telegram.sh` runs `pg_dump -Fc --compress=zstd:6` from `mw-track-postgres-1`: about 1.27 GB, about 2 min, from a 15 GB database that is mostly `TrackingEvent`/`TrackingEventDelivery`. It sends a summary (size, sha256, restore command), then the dump, then a ✅/⚠️ result line. The last 2 dumps are kept in `/root/db-backups`.
+- The file goes out as ONE document through MTProto (`scripts/db-backup-send.js`: GramJS bot login with the existing `TELEGRAM_API_ID`/`HASH`, session cached in `/root/db-backups/.bot-session`, `InputPeerUser` with `access_hash 0` works for a bot that already chatted with the user). The HTTP Bot API caps files at 50 MB, which produced 25 parts uploading at about 0.3 MB/s; MTProto takes up to 2 GB and uploaded 1.2 GB in about 11 min. Above ~1.9 GB the dump is split into 1.9 GB parts.
+- Compression measured on a raw sample of the big tables: gzip -6 is 1.55× the size of zstd -6. zstd -12 saves ~8% at 3× the time, zstd -19 ~14% at ~50×. So zstd:6 was kept.

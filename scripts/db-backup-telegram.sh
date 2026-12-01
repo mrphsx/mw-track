@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Ежедневный бэкап базы CRM в Telegram (запрос пользователя 2026-12-01).
 #
-# Снимает pg_dump (custom-формат, сжатие zstd) из контейнера postgres, режет на части по 49 МБ
-# (лимит бота на отправку файла — 50 МБ) и шлёт их в один чат. Бот ничего не принимает и никому
-# не отвечает: он только отправляет файлы в BACKUP_CHAT_ID.
+# Снимает pg_dump (custom-формат, сжатие zstd) из контейнера postgres и шлёт его в один чат
+# ОДНИМ файлом через MTProto (scripts/db-backup-send.js: у бота через MTProto лимит 2 ГБ, у HTTP
+# Bot API — 50 МБ). Если дамп когда-нибудь превысит ~1,9 ГБ, он делится на куски по 1,9 ГБ.
+# Бот ничего не принимает и никому не отвечает: он только отправляет файлы в BACKUP_CHAT_ID.
 #
-# Настройки — в .env.prod (не в git): BACKUP_BOT_TOKEN, BACKUP_CHAT_ID.
+# Настройки — в .env.prod (не в git): BACKUP_BOT_TOKEN, BACKUP_CHAT_ID (+ TELEGRAM_API_ID/HASH).
 # Расписание — /etc/cron.d/mw-track-db-backup (00:00 МСК = 21:00 UTC).
 #
 # Восстановление:
-#   cat trafficcrm-*.dump.part-* > trafficcrm.dump
+#   (если пришло несколько частей) cat trafficcrm-*.dump.part-* > trafficcrm.dump
 #   docker exec -i mw-track-postgres-1 pg_restore -U trafficcrm -d <пустая_база> --no-owner < trafficcrm.dump
 set -uo pipefail
 
@@ -18,7 +19,8 @@ ENV_FILE="$ROOT/.env.prod"
 BACKUP_DIR="${BACKUP_DIR:-/root/db-backups}"
 CONTAINER="${PG_CONTAINER:-mw-track-postgres-1}"
 KEEP_LOCAL=2
-PART_SIZE="49m"
+PART_SIZE="1900m"
+SINGLE_MAX_BYTES=$((1950 * 1024 * 1024))
 
 read_env() { grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
 TOKEN="$(read_env BACKUP_BOT_TOKEN)"
@@ -36,15 +38,13 @@ send_text() {
   curl -s -m 30 -X POST "$API/sendMessage" -d chat_id="$CHAT_ID" -d parse_mode=HTML --data-urlencode "text=$1" >/dev/null
 }
 
-# Отправка файла с повторами: при 429 ждём retry_after, при сетевой ошибке — 10 с.
+# Отправка файла через MTProto (один документ до 2 ГБ), до 3 попыток.
 send_file() {
-  local file="$1" caption="$2" attempt resp retry
-  for attempt in 1 2 3 4 5 6; do
-    resp="$(curl -s -m 600 -X POST "$API/sendDocument" -F chat_id="$CHAT_ID" -F "document=@$file" --form-string "caption=$caption" -F disable_notification=true)"
-    if echo "$resp" | grep -q '"ok":true'; then return 0; fi
-    retry="$(echo "$resp" | grep -o '"retry_after":[0-9]*' | cut -d: -f2)"
-    echo "sendDocument $file попытка $attempt: $resp" >&2
-    sleep "${retry:-10}"
+  local file="$1" caption="$2" attempt
+  for attempt in 1 2 3; do
+    if (set -a; source "$ENV_FILE"; set +a; node "$ROOT/scripts/db-backup-send.js" "$file" "$caption"); then return 0; fi
+    echo "отправка $file попытка $attempt не удалась" >&2
+    sleep 30
   done
   return 1
 }
@@ -64,25 +64,33 @@ SIZE_H="$(du -h "$FILE" | cut -f1)"
 SHA="$(sha256sum "$FILE" | cut -c1-16)"
 DUMP_SEC=$(( $(date +%s) - START ))
 
+SIZE_BYTES=$(stat -c %s "$FILE")
 PARTS_DIR="$BACKUP_DIR/parts-$STAMP"
-mkdir -p "$PARTS_DIR"
-split -b "$PART_SIZE" -d -a 3 "$FILE" "$PARTS_DIR/$NAME.part-"
-mapfile -t PARTS < <(ls "$PARTS_DIR" | sort)
+if [ "$SIZE_BYTES" -le "$SINGLE_MAX_BYTES" ]; then
+  PARTS=("$FILE")
+else
+  mkdir -p "$PARTS_DIR"
+  split -b "$PART_SIZE" -d -a 2 "$FILE" "$PARTS_DIR/$NAME.part-"
+  mapfile -t PARTS < <(ls "$PARTS_DIR"/* | sort)
+fi
 TOTAL=${#PARTS[@]}
 
+if [ "$TOTAL" -eq 1 ]; then
+  RESTORE="<code>pg_restore --no-owner -d &lt;база&gt; $NAME</code>"
+else
+  RESTORE="склеить части: <code>cat $NAME.part-* &gt; $NAME</code>, затем <code>pg_restore --no-owner -d &lt;база&gt; $NAME</code>"
+fi
 send_text "🗄 <b>Бэкап базы MWTRACK</b> — $STAMP МСК
-Размер: $SIZE_H, частей: $TOTAL, снят за ${DUMP_SEC} с
+Размер: $SIZE_H$( [ "$TOTAL" -gt 1 ] && echo ", частей: $TOTAL" ), снят за ${DUMP_SEC} с, загружаю…
 sha256: <code>$SHA…</code>
-
-Восстановить: скачать все части и склеить
-<code>cat $NAME.part-* &gt; $NAME</code>
-затем <code>pg_restore --no-owner -d &lt;база&gt; $NAME</code>"
+Восстановить: $RESTORE"
 
 FAILED=0
 i=0
 for part in "${PARTS[@]}"; do
   i=$((i + 1))
-  send_file "$PARTS_DIR/$part" "$NAME · часть $i/$TOTAL" || FAILED=$((FAILED + 1))
+  if [ "$TOTAL" -eq 1 ]; then CAP="$NAME · $SIZE_H"; else CAP="$NAME · часть $i/$TOTAL"; fi
+  send_file "$part" "$CAP" || FAILED=$((FAILED + 1))
 done
 rm -rf "$PARTS_DIR"
 
