@@ -125,7 +125,7 @@ export function BroadcastComposer({
   const [fieldId, setFieldId] = useState(initial?.fieldId ?? '');
   const [fieldValue, setFieldValue] = useState(initial?.fieldValue ?? '');
   const [purchase, setPurchase] = useState<'' | 'yes' | 'no'>(initial?.purchase ?? '');
-  const [traffic, setTraffic] = useState<'' | 'FB' | 'TT' | 'none'>(initial?.traffic ?? '');
+  const [traffic, setTraffic] = useState<'' | 'FB' | 'TT' | 'SC' | 'none'>(initial?.traffic ?? '');
   const [from, setFrom] = useState(isoToDay(initial?.from));
   const [to, setTo] = useState(isoToDay(initial?.to, -1));
   const [search, setSearch] = useState(initial?.search ?? '');
@@ -358,10 +358,11 @@ export function BroadcastComposer({
           </label>
           <label className="space-y-1">
             <span className={LABEL}>Источник трафика</span>
-            <select value={traffic} onChange={(e) => setTraffic(e.target.value as '' | 'FB' | 'TT' | 'none')} className={cn(FIELD, 'w-full')}>
+            <select value={traffic} onChange={(e) => setTraffic(e.target.value as '' | 'FB' | 'TT' | 'SC' | 'none')} className={cn(FIELD, 'w-full')}>
               <option value="">Любой</option>
               <option value="FB">Facebook</option>
               <option value="TT">TikTok</option>
+              <option value="SC">Snapchat</option>
               <option value="none">Без метки (органика)</option>
             </select>
           </label>

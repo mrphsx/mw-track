@@ -893,6 +893,7 @@ function ProjectChat({
                     <option value="">Любой</option>
                     <option value="FB">Facebook</option>
                     <option value="TT">TikTok</option>
+                    <option value="SC">Snapchat</option>
                     <option value="none">Без метки (органика)</option>
                   </select>
                 </div>

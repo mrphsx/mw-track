@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TrackingModule } from '../tracking/tracking.module';
 import { PixelsController } from './pixels.controller';
 import { PixelsService } from './pixels.service';
+import { PixelTrainingService } from './pixel-training.service';
 
 @Module({
   // TrackingModule — для проверки ивента при создании пикселя (запрос пользователя
@@ -10,7 +11,7 @@ import { PixelsService } from './pixels.service';
   // импортирует PixelsModule обратно.
   imports: [TrackingModule],
   controllers: [PixelsController],
-  providers: [PixelsService],
+  providers: [PixelsService, PixelTrainingService],
   exports: [PixelsService],
 })
 export class PixelsModule {}

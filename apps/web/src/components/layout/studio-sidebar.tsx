@@ -74,6 +74,8 @@ const navItems: NavItem[] = [
   { href: '/audience', label: 'Пересечение аудиторий', icon: Layers },
   { href: '/domains', label: 'Домены', icon: Globe, requiredPermission: 'DOMAINS_VIEW' as const },
   { href: '/team', label: 'Команда', icon: Users, ownerAdminOnly: true },
+  // Статистика всех баеров по всем проектам (2026-11-27) — только владелец.
+  { href: '/buyers', label: 'Баеры', icon: BarChart3, ownerOnly: true },
   // Журнал реквизитов (запрос пользователя 2026-08-29) — та же гейтовка, что в классике.
   { href: '/payment-details-log', label: 'Журнал реквизитов', icon: Contact, ownerOnly: true },
   // Журнал действий сотрудников (2026-11-24) — владелец/админ/супер-админ, без тимлида (как и API).

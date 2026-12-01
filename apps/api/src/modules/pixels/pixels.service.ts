@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { Permission, TrackingEvent, TrackingPixel, UserRole } from '@prisma/client';
+import { PixelPlatform, Permission, TrackingEvent, TrackingPixel, UserRole } from '@prisma/client';
 import { Request } from 'express';
 import { nanoid } from 'nanoid';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -10,6 +10,8 @@ import { TestPixelEventDto, TestExistingPixelEventDto, TestableActionSource } fr
 import { ProjectsService } from '../projects/projects.service';
 import { FacebookCAPIService } from '../tracking/facebook-capi.service';
 import { TikTokEventsService } from '../tracking/tiktok-events.service';
+import { SnapchatCapiService } from '../tracking/snapchat-capi.service';
+import { PixelProvider } from '../tracking/providers/pixel.provider.interface';
 import { PixelSendResult } from '../tracking/providers/pixel.provider.interface';
 import { buildPixelCurlCommand } from '../tracking/curl-command.util';
 import { withUniqueShortCode } from '../../common/short-code.util';
@@ -23,7 +25,13 @@ export class PixelsService {
     private moduleRef: ModuleRef,
     private facebookCAPI: FacebookCAPIService,
     private tiktokEvents: TikTokEventsService,
+    private snapchatCapi: SnapchatCapiService,
   ) {}
+
+  private providerFor(platform: PixelPlatform): PixelProvider {
+    const providers: Record<PixelPlatform, PixelProvider> = { FACEBOOK: this.facebookCAPI, TIKTOK: this.tiktokEvents, SNAPCHAT: this.snapchatCapi };
+    return providers[platform];
+  }
 
   // ProjectsService резолвится лениво через ModuleRef — тот же паттерн, что уже применён в
   // PurchasesService/DomainsService, избегаем риска циклического require между доменами, не
@@ -151,7 +159,7 @@ export class PixelsService {
       testEventCode: dto.testEventCode ?? null,
     } as unknown as TrackingPixel;
 
-    const provider = dto.platform === 'FACEBOOK' ? this.facebookCAPI : this.tiktokEvents;
+    const provider = this.providerFor(dto.platform);
     const result = await provider.sendEvent(event, pixel);
     const curlCommand = result.requestPayload
       ? buildPixelCurlCommand(dto.platform, dto.pixelId, dto.accessToken, result.requestPayload, result.testEventCode)
@@ -184,7 +192,7 @@ export class PixelsService {
       testEventCode: dto.testEventCode !== undefined ? dto.testEventCode || null : pixel.testEventCode,
     };
 
-    const provider = pixel.platform === 'FACEBOOK' ? this.facebookCAPI : this.tiktokEvents;
+    const provider = this.providerFor(pixel.platform);
     const result = await provider.sendEvent(event, testPixel);
     const curlCommand = result.requestPayload
       ? buildPixelCurlCommand(pixel.platform, pixel.pixelId, usedAccessToken, result.requestPayload, result.testEventCode)

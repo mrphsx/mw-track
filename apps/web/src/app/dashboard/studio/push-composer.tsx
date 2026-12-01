@@ -85,6 +85,19 @@ interface PushDetail {
   scheduledAt: string | null;
 }
 
+// GET /pushes/recurring/:id — серия для редактирования (2026-11-29).
+interface RecurringDetail {
+  id: string;
+  name: string;
+  messageText: string;
+  messageMedia: { url: string; type: string }[] | null;
+  buttons: { text: string; url: string }[] | null;
+  filter: PushDetail['filter'];
+  projectIds: string[];
+  days: { day: number; time: string }[];
+  timezone: string;
+}
+
 // pushId+editProjectId (запрос пользователя 2026-08-05) — та же логика редактирования, что и в
 // classic-версии (apps/web/src/components/pushes/push-composer.tsx), см. её для полного
 // комментария.
@@ -92,14 +105,19 @@ export function StudioPushComposer({
   initialProjectIds,
   pushId,
   editProjectId,
+  recurrenceId,
 }: {
   initialProjectIds: string[];
   pushId?: string;
   editProjectId?: string;
+  // Редактирование регулярной рассылки (2026-11-29): текст, медиа, кнопки, фильтр, проекты и
+  // расписание — всё через ту же форму.
+  recurrenceId?: string;
 }) {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const isEditMode = !!(pushId && editProjectId);
+  const isRecurringEdit = !!recurrenceId && !isEditMode;
 
   const { data: allProjects, isLoading: projectsLoading } = useQuery({
     queryKey: ['projects'],
@@ -122,11 +140,9 @@ export function StudioPushComposer({
     if (initialProjectIds.length) setSelectedIds((prev) => Array.from(new Set([...prev, ...initialProjectIds])));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Автовыбор первого проекта, если ничего не предвыбрано — контент теперь идёт первым (выше
-  // выбора проектов), а PushContentStep'у для загрузки медиа всё равно нужен projectId.
-  useEffect(() => {
-    if (selectedIds.length === 0 && projects.length > 0) setSelectedIds([projects[0].id]);
-  }, [projects, selectedIds.length]);
+  // Первый проект больше не отмечается сам (2026-11-29: «снять его невозможно, пока не выберешь
+  // другой»). Загрузке медиа projectId нужен до выбора — она берёт первый доступный проект
+  // (contentProjectId ниже), а сам выбор остаётся пустым, пока пользователь не отметит нужные.
 
   const toggleProject = (id: string) =>
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]));
@@ -145,7 +161,7 @@ export function StudioPushComposer({
   const [dateStr, setDateStr] = useState('');
   const [timeStr, setTimeStr] = useState('');
   const [timezone, setTimezone] = useState(getBrowserTimezone());
-  const [repeat, setRepeat] = useState(false);
+  const [repeat, setRepeat] = useState(isRecurringEdit);
   const [week, setWeek] = useState<WeekPlan>(EMPTY_WEEK);
   const weekDays = WEEKDAYS.filter((w) => week[w.day].on).map((w) => ({ day: w.day, time: week[w.day].time }));
   // Поиск по проектам — их может быть очень много (2026-11-05).
@@ -186,6 +202,37 @@ export function StudioPushComposer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [existingPush]);
+
+  const { data: existingRecurring } = useQuery({
+    queryKey: ['push-recurring', recurrenceId],
+    queryFn: async () => (await api.get<RecurringDetail>(`/pushes/recurring/${recurrenceId}`)).data,
+    enabled: isRecurringEdit,
+  });
+  useEffect(() => {
+    if (!existingRecurring || prefilledRef.current) return;
+    prefilledRef.current = true;
+    const r = existingRecurring;
+    setContent({
+      name: r.name,
+      messageText: r.messageText,
+      media: (r.messageMedia ?? []).map((m) => ({ url: m.url, type: m.type as PushContent['media'][number]['type'] })),
+      buttons: r.buttons ?? [],
+    });
+    setFilter({
+      channelTypes: r.filter.channelTypes ?? [],
+      hasPurchase: r.filter.hasPurchase,
+      countries: (r.filter.countries ?? []).join(', '),
+      minSpent: r.filter.minSpent != null ? String(r.filter.minSpent) : '',
+      inactiveDaysMin: r.filter.inactiveDaysMin != null ? String(r.filter.inactiveDaysMin) : '',
+    });
+    setSelectedIds(r.projectIds);
+    setTimezone(r.timezone);
+    setWeek(() => {
+      const next: WeekPlan = Object.fromEntries(WEEKDAYS.map((w) => [w.day, { on: false, time: '10:00' }]));
+      for (const d of r.days) next[d.day] = { on: true, time: d.time };
+      return next;
+    });
+  }, [existingRecurring]);
 
   const [audience, setAudience] = useState<AudiencePreview | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
@@ -257,15 +304,39 @@ export function StudioPushComposer({
     };
   };
 
+  // Проекты серии, которых нет в списке формы (архивные, без права на рассылки у текущего
+  // сотрудника, бот вне CRM) — сохраняем как были, форма их просто не показывает.
+  const keptHiddenProjectIds = useMemo(() => {
+    if (!existingRecurring) return [];
+    const shown = new Set(projects.map((p) => p.id));
+    return existingRecurring.projectIds.filter((id) => !shown.has(id));
+  }, [existingRecurring, projects]);
+
+  const buildRecurringEditPayload = () => {
+    const buttons = content.buttons.filter((b) => b.text && b.url);
+    return {
+      name: content.name,
+      messageText: content.messageText,
+      messageMedia: content.media.map(({ url, type }) => ({ url, type })),
+      buttons,
+      filter: buildFilterPayload(filter),
+      days: weekDays,
+      timezone,
+      projectIds: Array.from(new Set([...selectedIds.filter((id) => projects.some((p) => p.id === id)), ...keptHiddenProjectIds])),
+    };
+  };
+
   const submit = useMutation({
     mutationFn: async () =>
-      isEditMode
+      isRecurringEdit
+        ? (await api.patch(`/pushes/recurring/${recurrenceId}`, buildRecurringEditPayload())).data
+        : isEditMode
         ? (await api.patch(`/projects/${editProjectId}/pushes/${pushId}`, buildEditPayload())).data
         : repeat
           ? (await api.post('/pushes/recurring', buildRecurringPayload())).data
           : (await api.post('/pushes', buildPayload())).data,
     onSuccess: () => {
-      if (repeat && !isEditMode) {
+      if (isRecurringEdit || (repeat && !isEditMode)) {
         router.push('/pushes-calendar?tab=recurring');
       } else if (isEditMode) {
         router.push(`/projects/${editProjectId}/pushes`);
@@ -277,20 +348,21 @@ export function StudioPushComposer({
     },
   });
 
+  const visibleSelectedCount = selectedIds.filter((id) => projects.some((p) => p.id === id)).length;
   const canSubmit =
-    selectedIds.length > 0 &&
+    (isRecurringEdit ? visibleSelectedCount + keptHiddenProjectIds.length > 0 && !!existingRecurring : selectedIds.length > 0) &&
     content.name.trim() &&
     content.messageText.trim() &&
     !validateTelegramMessage(content.messageText, content.media.length > 0 && content.media[0].type !== 'video_note') &&
     !isUploading &&
     (repeat ? weekDays.length > 0 : sendMode === 'now' || (dateStr && timeStr));
 
-  const contentProjectId = selectedIds[0] ?? projects[0]?.id;
+  const contentProjectId = selectedIds.find((id) => projects.some((p) => p.id === id)) ?? projects[0]?.id;
 
   return (
     <div className="space-y-4">
       <h1 className="text-3xl font-bold text-[#131A24] dark:text-[#E9EDF3] tracking-tight">
-        {isEditMode ? 'Редактирование рассылки' : 'Новая рассылка'}
+        {isRecurringEdit ? 'Редактирование регулярной рассылки' : isEditMode ? 'Редактирование рассылки' : 'Новая рассылка'}
       </h1>
 
       {projectsLoading ? null : projects.length === 0 ? (
@@ -305,7 +377,10 @@ export function StudioPushComposer({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="space-y-4">
               <div className={STUDIO_CARD}>
-                <h2 className="text-sm font-semibold text-[#131A24] dark:text-[#E9EDF3] px-4 pt-4 pb-2">Проект</h2>
+                <h2 className="text-sm font-semibold text-[#131A24] dark:text-[#E9EDF3] px-4 pt-4 pb-2">
+                  {isEditMode ? 'Проект' : 'Проекты'}
+                  {!isEditMode && selectedIds.length === 0 && <span className="ml-2 font-normal text-xs text-[#5F6B7A] dark:text-[#92A0AF]">отметьте, куда отправить</span>}
+                </h2>
                 {/* Режим редактирования: проект зафиксирован — статичная строка, не чекбокс-список. */}
                 {isEditMode ? (
                   <div className="flex items-center gap-3 px-4 pb-4">
@@ -314,6 +389,11 @@ export function StudioPushComposer({
                   </div>
                 ) : (
                 <>
+                {isRecurringEdit && keptHiddenProjectIds.length > 0 && (
+                  <p className="px-4 pb-2 text-xs text-[#5F6B7A] dark:text-[#92A0AF]">
+                    Ещё {keptHiddenProjectIds.length} проект(ов) серии здесь не показаны (архив или нет права на рассылки) — они останутся в серии.
+                  </p>
+                )}
                 {projects.length > 6 && (
                   <div className="flex items-center gap-2 px-4 pb-2">
                     <Input value={projectQuery} onChange={(e) => setProjectQuery(e.target.value)} placeholder="Найти проект…" className="h-8 flex-1 rounded-lg" />
@@ -360,7 +440,7 @@ export function StudioPushComposer({
               </div>
 
               <div className={`${STUDIO_CARD} p-4 space-y-4`}>
-                {!isEditMode && (
+                {!isEditMode && !isRecurringEdit && (
                   <div className="inline-flex rounded-lg bg-[#F3F5F8] dark:bg-[#0F1620] p-1 gap-0.5">
                     {[
                       [false, 'Разово'],
@@ -480,7 +560,11 @@ export function StudioPushComposer({
           )}
 
           <StudioLinkButton variant="primary" disabled={!canSubmit || submit.isPending} onClick={() => submit.mutate()}>
-            {isEditMode
+            {isRecurringEdit
+              ? submit.isPending
+                ? 'Сохраняем...'
+                : 'Сохранить серию'
+              : isEditMode
               ? submit.isPending
                 ? 'Сохраняем...'
                 : 'Сохранить изменения'

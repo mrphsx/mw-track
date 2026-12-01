@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Response } from 'express';
 import { Permission } from '@prisma/client';
@@ -30,7 +30,7 @@ export class PushMediaController {
     @UploadedFile() file: Express.Multer.File,
     @Body('mediaType') mediaType?: string,
   ) {
-    await this.projectsService.assertAccess(projectId, companyId, user.userId, user.role, [Permission.PUSHES_CREATE]);
+    await this.assertCanUploadMedia(projectId, companyId, user);
     return this.pushesService.uploadMedia(file, mediaType);
   }
 
@@ -44,8 +44,22 @@ export class PushMediaController {
     @Company() companyId: string,
     @CurrentUser() user: AuthUser,
   ) {
-    await this.projectsService.assertAccess(projectId, companyId, user.userId, user.role, [Permission.PUSHES_CREATE]);
+    await this.assertCanUploadMedia(projectId, companyId, user);
     return this.pushesService.convertToVideoNote(key);
+  }
+
+  // Тот же загрузчик использует и композер рассылок через личный аккаунт
+  // (PersonalBroadcastVariantEditor) — у оператора там PERSONAL_BROADCASTS_CREATE без
+  // PUSHES_CREATE, и загрузка падала 403 (жалоба STT, 2026-11-18). Достаточно любого из двух.
+  private async assertCanUploadMedia(projectId: string, companyId: string, user: AuthUser) {
+    try {
+      await this.projectsService.assertAccess(projectId, companyId, user.userId, user.role, [Permission.PUSHES_CREATE]);
+    } catch (e) {
+      if (!(e instanceof ForbiddenException)) throw e;
+      await this.projectsService.assertAccess(projectId, companyId, user.userId, user.role, [
+        Permission.PERSONAL_BROADCASTS_CREATE,
+      ]);
+    }
   }
 
   @Public()

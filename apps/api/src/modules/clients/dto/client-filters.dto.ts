@@ -127,8 +127,8 @@ export class ClientFiltersDto {
   // назначены клиенту, а клик-id есть у любого клиента, реально пришедшего по рекламе с этой
   // платформы, включая тех, кому пиксель ещё не проставлен).
   @IsOptional()
-  @IsIn(['FACEBOOK', 'TIKTOK'])
-  adSource?: 'FACEBOOK' | 'TIKTOK';
+  @IsIn(['FACEBOOK', 'TIKTOK', 'SNAPCHAT'])
+  adSource?: 'FACEBOOK' | 'TIKTOK' | 'SNAPCHAT';
 
   @IsOptional()
   @IsString()

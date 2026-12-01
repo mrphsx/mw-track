@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { TELEGRAM_CAPTION_LIMIT, TELEGRAM_TEXT_LIMIT, validateTelegramMessage } from '@/lib/telegram-html-validate';
 import { useMutation } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
-import { Mic, Plus, Upload, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Mic, Plus, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { TelegramMessagePreview } from '@/components/messages/telegram-message-preview';
 import { MessagePlaceholdersHint } from '@/components/message-placeholders-hint';
@@ -81,6 +81,17 @@ export function PushContentStep({ projectId, value, onChange, onUploadingChange 
   const replaceMedia = (index: number, item: PushMediaItem) =>
     update({ media: value.media.map((m, i) => (i === index ? item : m)) });
   const removeMedia = (i: number) => update({ media: value.media.filter((_, idx) => idx !== i) });
+  // Порядок фото/видео в альбоме (запрос пользователя 2026-11-29: «менять их местами, драг энд
+  // дроп») — первый элемент несёт подпись и открывается первым в Telegram.
+  const moveMedia = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= value.media.length) return;
+    const next = [...value.media];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    update({ media: next });
+  };
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
 
   // Загрузка медиа с устройства — тот же паттерн, что уже используется для welcome-media/
   // scenario-media бота: FormData на бэкенд, каждый файл — отдельный запрос.
@@ -238,8 +249,39 @@ export function PushContentStep({ projectId, value, onChange, onUploadingChange 
           {value.media.length > 0 && (
             <div className="grid grid-cols-4 gap-2">
               {value.media.map((item, i) => (
-                <div key={i} className="space-y-1">
-                  <div className="relative rounded-md overflow-hidden border aspect-square bg-muted">
+                <div
+                  key={item.url}
+                  className={`space-y-1 ${dragIndex === i ? 'opacity-40' : ''}`}
+                  draggable={isAlbum}
+                  onDragStart={(e) => {
+                    setDragIndex(i);
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', String(i));
+                  }}
+                  onDragOver={(e) => {
+                    if (dragIndex === null) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (dropIndex !== i) setDropIndex(i);
+                  }}
+                  onDrop={(e) => {
+                    if (dragIndex === null) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    moveMedia(dragIndex, i);
+                    setDragIndex(null);
+                    setDropIndex(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragIndex(null);
+                    setDropIndex(null);
+                  }}
+                >
+                  <div
+                    className={`group relative rounded-md overflow-hidden border aspect-square bg-muted ${isAlbum ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                      dropIndex === i && dragIndex !== null && dragIndex !== i ? 'ring-2 ring-blue-500' : ''
+                    }`}
+                  >
                     {item.type === 'photo' && (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={item.url} alt="" className="w-full h-full object-cover" />
@@ -264,6 +306,34 @@ export function PushContentStep({ projectId, value, onChange, onUploadingChange 
                     >
                       <X className="w-3 h-3" />
                     </button>
+                    {isAlbum && (
+                      <>
+                        <span className="absolute top-0.5 left-0.5 bg-black/60 text-white text-[10px] leading-none px-1 py-0.5 rounded tabular-nums pointer-events-none">
+                          {i + 1}
+                        </span>
+                        {/* Стрелки — для тача, где HTML5-перетаскивание не работает. */}
+                        <div className="absolute inset-x-0.5 bottom-0.5 flex justify-between">
+                          <button
+                            type="button"
+                            aria-label="Переместить левее"
+                            disabled={i === 0}
+                            onClick={() => moveMedia(i, i - 1)}
+                            className="bg-black/60 text-white rounded p-0.5 disabled:invisible"
+                          >
+                            <ChevronLeft className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Переместить правее"
+                            disabled={i === value.media.length - 1}
+                            onClick={() => moveMedia(i, i + 1)}
+                            className="bg-black/60 text-white rounded p-0.5 disabled:invisible"
+                          >
+                            <ChevronRight className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                   {/* Переключатель видео↔кружок — только у единственного элемента-видео
                       (Bot API не пускает video_note в альбом, тот же принцип, что и hasSoloMedia
@@ -282,6 +352,8 @@ export function PushContentStep({ projectId, value, onChange, onUploadingChange 
               ))}
             </div>
           )}
+
+          {isAlbum && <p className="text-xs text-muted-foreground">Перетащите, чтобы поменять порядок. Подпись уйдёт с первым файлом.</p>}
 
           {canAddMore && (
             <div

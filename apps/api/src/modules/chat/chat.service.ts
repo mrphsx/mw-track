@@ -31,7 +31,7 @@ export interface ConversationListFilters {
   to?: string;
   purchase?: 'yes' | 'no';
   // Источник трафика лида (2026-10-26): FB/TT по клику рекламы, 'none' — без метки.
-  traffic?: 'FB' | 'TT' | 'none';
+  traffic?: 'FB' | 'TT' | 'SC' | 'none';
   // Своё поле лида (2026-10-25): id поля и искомое значение (часть текста или вариант списка).
   fieldId?: string;
   fieldValue?: string;
@@ -69,7 +69,7 @@ export interface ConversationRow {
   stageId: string | null;
   // Площадка лида по клику рекламы (2026-10-26, видна всем, кто видит чат — решение пользователя):
   // только FB/TT, без кампаний и объявлений. Та же логика, что в «Топ источников».
-  trafficSource: 'FB' | 'TT' | null;
+  trafficSource: 'FB' | 'TT' | 'SC' | null;
 }
 
 // Встроенный чат (запрос пользователя 2026-10-23). Доступ (2026-10-24: «убери чаты у баеров…
@@ -267,7 +267,7 @@ export class ChatService {
         c."lastMessageText", c."lastMessageDirection", c."unreadCount", c."lastError",
         (cl."tgPhotoUrl" IS NOT NULL) AS "hasAvatar", cl."hasPurchase", cl."isBotActive",
         c."assignedUserId", au."firstName" AS "assigneeFirstName", au."lastName" AS "assigneeLastName", c."status", c."stageId",
-        CASE WHEN cl."fbclid" IS NOT NULL THEN 'FB' WHEN cl."ttclid" IS NOT NULL THEN 'TT' END AS "trafficSource"
+        CASE WHEN cl."fbclid" IS NOT NULL THEN 'FB' WHEN cl."ttclid" IS NOT NULL THEN 'TT' WHEN cl."scclid" IS NOT NULL THEN 'SC' END AS "trafficSource"
       FROM "Conversation" c
       JOIN "Project" p ON p.id = c."projectId"
       LEFT JOIN "Client" cl ON cl.id = c."clientId"
@@ -335,7 +335,8 @@ export class ChatService {
     // Та же логика, что у метки FB/TT в списке: fbclid важнее ttclid.
     if (f.traffic === 'FB') parts.push(Prisma.sql`AND cl."fbclid" IS NOT NULL`);
     else if (f.traffic === 'TT') parts.push(Prisma.sql`AND cl."fbclid" IS NULL AND cl."ttclid" IS NOT NULL`);
-    else if (f.traffic === 'none') parts.push(Prisma.sql`AND cl."fbclid" IS NULL AND cl."ttclid" IS NULL`);
+    else if (f.traffic === 'SC') parts.push(Prisma.sql`AND cl."fbclid" IS NULL AND cl."ttclid" IS NULL AND cl."scclid" IS NOT NULL`);
+    else if (f.traffic === 'none') parts.push(Prisma.sql`AND cl."fbclid" IS NULL AND cl."ttclid" IS NULL AND cl."scclid" IS NULL`);
     if (f.stage === 'none') parts.push(Prisma.sql`AND c."stageId" IS NULL`);
     else if (f.stage) parts.push(Prisma.sql`AND c."stageId" = ${f.stage}`);
     if (f.fieldId && f.fieldValue?.trim()) {
@@ -526,14 +527,14 @@ export class ChatService {
       : null;
     // Язык интерфейса Telegram клиента — подсказка для «Писать на: авто» в переводчике чата.
     const client = conversation.clientId
-      ? await this.prisma.client.findUnique({ where: { id: conversation.clientId }, select: { tgLanguage: true, fbclid: true, ttclid: true } })
+      ? await this.prisma.client.findUnique({ where: { id: conversation.clientId }, select: { tgLanguage: true, fbclid: true, ttclid: true, scclid: true } })
       : null;
     const anonymous = await isAnonymousOperator(this.prisma, user);
     return {
       ...(anonymous ? this.maskConversation(conversation) : conversation),
       anonymous,
       clientLanguage: client?.tgLanguage?.slice(0, 2).toLowerCase() ?? null,
-      trafficSource: client?.fbclid ? 'FB' : client?.ttclid ? 'TT' : null,
+      trafficSource: client?.fbclid ? 'FB' : client?.ttclid ? 'TT' : client?.scclid ? 'SC' : null,
       assignee: assignee ? { id: assignee.id, name: [assignee.firstName, assignee.lastName].filter(Boolean).join(' ') || assignee.email } : null,
       favorite: !!(await this.prisma.chatFavorite.findUnique({ where: { userId_conversationId: { userId: user.userId, conversationId: id } } })),
       pinned: !!(await this.prisma.chatPin.findUnique({ where: { userId_conversationId: { userId: user.userId, conversationId: id } } })),

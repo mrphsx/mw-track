@@ -37,6 +37,7 @@ interface ClientDetail {
   dialogueSource: 'PERSONAL_ACCOUNT' | 'BOT_DIRECT' | 'MANAGER_CONFIRM' | 'CRM_BUTTON' | null;
   fbclid: string | null;
   ttclid: string | null;
+  scclid?: string | null;
   utmSource: string | null;
   utmMedium: string | null;
   utmCampaign: string | null;
@@ -260,6 +261,7 @@ export function ClientDetailContent({
               <div className="text-sm text-muted-foreground">UTM Term: {client.utmTerm || '—'}</div>
               {client.fbclid && <div className="text-sm text-muted-foreground">fbclid: {client.fbclid.slice(0, 24)}...</div>}
               {client.ttclid && <div className="text-sm text-muted-foreground">ttclid: {client.ttclid.slice(0, 24)}...</div>}
+              {client.scclid && <div className="text-sm text-muted-foreground">ScCid (Snapchat): {client.scclid.slice(0, 24)}...</div>}
             </section>
           </>
         )}

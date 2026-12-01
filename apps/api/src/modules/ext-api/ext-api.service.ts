@@ -16,6 +16,7 @@ type ProjectWithChannel = Project & { channel: Channel | null };
 interface Attribution {
   fbclid?: string;
   ttclid?: string;
+  scclid?: string;
   fbp?: string;
   ipAddress?: string;
   userAgent?: string;
@@ -164,6 +165,7 @@ export class ExtApiService {
           attribution: {
             fbclid: a.fbclid,
             ttclid: a.ttclid,
+            scclid: a.scclid,
             fbp: a.fbp,
             ipAddress: a.ip,
             userAgent: a.userAgent,
@@ -210,6 +212,7 @@ export class ExtApiService {
       attribution: {
         fbclid: a.fbclid,
         ttclid: a.ttclid,
+        scclid: a.scclid,
         fbp: a.fbp,
         ipAddress: a.ip,
         userAgent: a.user_agent,

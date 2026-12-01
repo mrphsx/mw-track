@@ -52,7 +52,14 @@ export class TeamService {
       const own = await this.prisma.projectAccess.findMany({ where: { userId: requesterId }, select: { projectId: true } });
       const ownIds = own.map((a) => a.projectId);
       return this.prisma.user.findMany({
-        where: { companyId, deletedAt: null, role: UserRole.OPERATOR, projectAccess: { some: { projectId: { in: ownIds } } } },
+        // Плюс операторы без проектов (2026-11-29: «показывай без проекта людей») — новый оператор
+        // создаётся без доступа, и тимлид должен его видеть, чтобы выдать свои проекты.
+        where: {
+          companyId,
+          deletedAt: null,
+          role: UserRole.OPERATOR,
+          OR: [{ projectAccess: { some: { projectId: { in: ownIds } } } }, { projectAccess: { none: {} } }],
+        },
         select: TEAM_MEMBER_SELECT,
         orderBy: { createdAt: 'asc' },
       });

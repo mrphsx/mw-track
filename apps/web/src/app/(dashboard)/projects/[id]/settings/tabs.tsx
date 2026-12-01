@@ -50,7 +50,7 @@ import { hasPermission } from '@/lib/permissions';
 
 export interface Pixel {
   id: string;
-  platform: 'FACEBOOK' | 'TIKTOK';
+  platform: 'FACEBOOK' | 'TIKTOK' | 'SNAPCHAT';
   pixelId: string;
   label: string | null;
   isActive: boolean;
@@ -389,6 +389,7 @@ function EditChannelDialog({
 const PLATFORM_LABEL: Record<Pixel['platform'], string> = {
   FACEBOOK: 'Facebook',
   TIKTOK: 'TikTok',
+  SNAPCHAT: 'Snapchat',
 };
 
 // Мягкая проверка формата — Meta всегда показывает код теста в виде TEST + цифры на странице

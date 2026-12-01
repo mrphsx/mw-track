@@ -106,6 +106,7 @@ export class PurchasesService {
         orderId: dto.orderId,
         fbclid: clientBefore?.fbclid ?? undefined,
         ttclid: clientBefore?.ttclid ?? undefined,
+        scclid: clientBefore?.scclid ?? undefined,
         email: clientBefore?.email ?? undefined,
         phone: clientBefore?.phone ?? undefined,
         source: 'SERVER',

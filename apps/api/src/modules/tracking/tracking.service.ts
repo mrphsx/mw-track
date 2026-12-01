@@ -151,6 +151,8 @@ export class TrackingService {
           payload: {
             fbclid: attribution.fbclid,
             ttclid: attribution.ttclid,
+            scclid: attribution.scclid,
+            scCookie: dto.scCookie,
             // fbp/countryCode (запрос пользователя 2026-07-29) — для FacebookCAPIService's
             // user_data.fbp/country. tgUserId — для user_data.subscription_id (тот же запрос,
             // сверка с реальным примером конкурента: у них subscription_id — реальный численный
@@ -206,7 +208,7 @@ export class TrackingService {
     // активные пиксели проекта — это ложно приписывает конверсию рекламе, с которой у человека
     // не было контакта. Сама запись в CRM (строка выше) и автоворонки (ниже) от этого не
     // зависят — только фактическая отправка на рекламные платформы.
-    const hasAdAttribution = !!(attribution.pixelId || attribution.fbclid || attribution.ttclid || attribution.adId);
+    const hasAdAttribution = !!(attribution.pixelId || attribution.fbclid || attribution.ttclid || attribution.scclid || attribution.adId);
 
     // Запрос пользователя 2026-07-27: свитчи включения/выключения пересылки по типу события
     // (Project.disabledTrackingEvents) — та же граница, что и hasAdAttribution выше: сама
@@ -293,6 +295,7 @@ export class TrackingService {
       userAgent: dto.userAgent,
       fbclid: dto.fbclid,
       ttclid: dto.ttclid,
+      scclid: dto.scclid,
       fbp: dto.fbp,
       utmSource: dto.utmSource,
       utmCampaign: dto.utmCampaign,
@@ -349,6 +352,7 @@ export class TrackingService {
       siteSourceName: dto.siteSourceName,
       fbclid: dto.fbclid,
       ttclid: dto.ttclid,
+      scclid: dto.scclid,
       ipAddress: dto.ipAddress,
       userAgent: dto.userAgent,
       // fbp/countryCode (запрос пользователя 2026-07-29, сверка с реальным примером конкурента) —
@@ -386,6 +390,7 @@ export class TrackingService {
         siteSourceName: true,
         fbclid: true,
         ttclid: true,
+        scclid: true,
         ipAddress: true,
         userAgent: true,
         fbp: true,
@@ -409,6 +414,7 @@ export class TrackingService {
       siteSourceName: explicit.siteSourceName ?? client.siteSourceName ?? undefined,
       fbclid: explicit.fbclid ?? client.fbclid ?? undefined,
       ttclid: explicit.ttclid ?? client.ttclid ?? undefined,
+      scclid: explicit.scclid ?? client.scclid ?? undefined,
       ipAddress: explicit.ipAddress ?? client.ipAddress ?? undefined,
       userAgent: explicit.userAgent ?? client.userAgent ?? undefined,
       fbp: explicit.fbp ?? client.fbp ?? undefined,

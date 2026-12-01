@@ -16,6 +16,7 @@ import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigat
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { AlertTriangle, Check, CheckCircle2, Copy, Eye, EyeOff, Pencil, Plus, Trash2, Users, XCircle } from 'lucide-react';
+import { PixelTrainingDialog } from '@/components/pixels/pixel-training-dialog';
 import { api } from '@/lib/api';
 import { copyToClipboard } from '@/lib/utils';
 import { ChannelAvatar } from '@/components/channel-avatar';
@@ -289,6 +290,7 @@ export function EditChannelDialog({ channelId, projectId, onClose }: { channelId
 const PLATFORM_LABEL: Record<Pixel['platform'], string> = {
   FACEBOOK: 'Facebook',
   TIKTOK: 'TikTok',
+  SNAPCHAT: 'Snapchat',
 };
 
 const TEST_EVENT_CODE_PATTERN = /^TEST\d+$/i;
@@ -374,6 +376,7 @@ export function PixelsTab({
   });
 
   const [editingPixelId, setEditingPixelId] = useState<string | null>(null);
+  const [trainingPixel, setTrainingPixel] = useState<Pixel | null>(null);
   const [editLabel, setEditLabel] = useState('');
   const [editAccessToken, setEditAccessToken] = useState('');
   const [editTestEventCode, setEditTestEventCode] = useState('');
@@ -414,6 +417,14 @@ export function PixelsTab({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_440px] gap-4 items-start">
+      {trainingPixel && (
+        <PixelTrainingDialog
+          pixelId={trainingPixel.id}
+          pixelName={trainingPixel.label || trainingPixel.pixelId}
+          open={!!trainingPixel}
+          onOpenChange={(o) => !o && setTrainingPixel(null)}
+        />
+      )}
       <div className="order-2 lg:order-1 space-y-4">
         <div className={`${STUDIO_CARD} p-5 space-y-3`}>
           {pixels.length === 0 && <p className={`text-sm ${MUTED}`}>Пиксели не привязаны.</p>}
@@ -433,6 +444,16 @@ export function PixelsTab({
                   )}
                 </div>
                 <div className="flex items-center gap-2.5 shrink-0">
+                  {pixel.isActive && hasPermission(user, projectId, 'PIXELS_EDIT') && (
+                    <button
+                      type="button"
+                      onClick={() => setTrainingPixel(pixel)}
+                      className="inline-flex items-center rounded-md bg-[#1F4E9C] px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 dark:bg-[#7BA9EE] dark:text-[#0F1620]"
+                      title="Отправить в пиксель прошлые события для обучения"
+                    >
+                      Обучить
+                    </button>
+                  )}
                   {pixel.isActive && hasPermission(user, projectId, 'PIXELS_EDIT') && (
                     <button
                       type="button"
@@ -557,7 +578,7 @@ export function PixelsTab({
             <h3 className={`text-base font-semibold ${FG}`}>Новый пиксель</h3>
             <p className={`text-xs ${MUTED}`}>
               Проект не привязан к одной платформе — можно добавить сколько угодно пикселей любых
-              платформ одновременно (несколько FB-аккаунтов, FB + TikTok и т.д.). Каждое событие
+              платформ одновременно (несколько FB-аккаунтов, FB + TikTok + Snapchat и т.д.). Каждое событие
               уйдёт во все активные пиксели проекта.
             </p>
             <div className="space-y-1.5">
@@ -569,6 +590,7 @@ export function PixelsTab({
                 <SelectContent>
                   <SelectItem value="FACEBOOK">Facebook</SelectItem>
                   <SelectItem value="TIKTOK">TikTok</SelectItem>
+                  <SelectItem value="SNAPCHAT">Snapchat</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -583,6 +605,14 @@ export function PixelsTab({
             <div className="space-y-1.5">
               <Label htmlFor="pixel-access-token">Access Token</Label>
               <Input id="pixel-access-token" type="password" value={accessToken} onChange={(e) => setAccessToken(e.target.value)} />
+              {platform === 'SNAPCHAT' && (
+                <p className={`text-xs ${MUTED}`}>
+                  Pixel ID — в Ads Manager → Events Manager (вид 1ec32188-754e-…). Токен Conversions API
+                  выпускает админ организации: Business Details → Conversions API Tokens; он подходит для
+                  всех пикселей организации. Тестовое событие Snapchat только проверяет и не засчитывается
+                  как конверсия.
+                </p>
+              )}
             </div>
             {platform === 'FACEBOOK' && (
               <div className="space-y-1.5">
@@ -999,7 +1029,7 @@ export function EventsTab({
   return (
     <div className={`${STUDIO_CARD} p-5`}>
       <h3 className={`text-base font-semibold ${FG} mb-1`}>Отправка событий в рекламные платформы</h3>
-      <p className={`text-sm ${MUTED} mb-3`}>Выключенные события по-прежнему видны в CRM и в логах, но не отправляются в Facebook/TikTok.</p>
+      <p className={`text-sm ${MUTED} mb-3`}>Выключенные события по-прежнему видны в CRM и в логах, но не отправляются в Facebook/TikTok/Snapchat.</p>
       {eventTypes.map((eventType) => {
         const isEnabled = !disabledTrackingEvents.includes(eventType.name);
         return (

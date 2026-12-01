@@ -45,6 +45,7 @@ function resolveCountryFromRequest(req: Request): string | null {
 export interface ExternalAttributionData {
   fbclid: string | null;
   ttclid: string | null;
+  scclid: string | null;
   utmSource: string | null;
   utmMedium: string | null;
   utmCampaign: string | null;
@@ -92,6 +93,7 @@ export async function buildAttributionFromQuery(
   return {
     fbclid: urlParams.get('fbclid'),
     ttclid: urlParams.get('ttclid'),
+    scclid: urlParams.get('ScCid') || urlParams.get('sccid'),
     utmSource: urlParams.get('utm_source'),
     utmMedium: urlParams.get('utm_medium'),
     utmCampaign: decodeAdMacro(urlParams.get('utm_campaign')),

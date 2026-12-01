@@ -37,13 +37,13 @@ interface CompanyStats {
   byProject: Record<string, PeriodRow>;
   // null — нет права на рейтинг команды (или включено "только свои клиенты"), блок не показываем.
   buyers: (PeriodRow & { buyerId: string; name: string; isDeleted: boolean })[] | null;
-  sources: (PeriodRow & { source: 'FACEBOOK' | 'TIKTOK' })[];
+  sources: (PeriodRow & { source: 'FACEBOOK' | 'TIKTOK' | 'SNAPCHAT' })[];
   // Клиенты и покупки без баера / без метки источника — отдельной строкой под таблицей.
   buyersUnattributed?: PeriodRow | null;
   sourcesUnattributed?: PeriodRow | null;
 }
 
-const SOURCE_LABEL: Record<'FACEBOOK' | 'TIKTOK', string> = { FACEBOOK: 'Facebook', TIKTOK: 'TikTok' };
+const SOURCE_LABEL: Record<'FACEBOOK' | 'TIKTOK' | 'SNAPCHAT', string> = { FACEBOOK: 'Facebook', TIKTOK: 'TikTok', SNAPCHAT: 'Snapchat' };
 
 function money(value: number): string {
   return `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -148,6 +148,7 @@ export default function StudioDashboardPage() {
           {companyStats.buyers && (
             <PeriodTable
               title="Топ-5 баеров"
+              titleLink={user?.role === 'OWNER' ? { href: '/buyers', label: 'Все баеры →' } : undefined}
               firstColumn="Баер"
               canViewRevenue={canViewRevenue}
               empty="За этот период у баеров нет клиентов"
@@ -306,8 +307,10 @@ function PeriodTable({
   canViewRevenue,
   empty,
   footer,
+  titleLink,
 }: {
   title: string;
+  titleLink?: { href: string; label: string };
   firstColumn: string;
   rows: { key: string; label: React.ReactNode; row: PeriodRow }[];
   canViewRevenue: boolean;
@@ -321,7 +324,14 @@ function PeriodTable({
   const cell = 'px-3 py-2.5 text-right tabular-nums';
   return (
     <div className="rounded-3xl bg-white dark:bg-[#171F2B] dark:border dark:border-white/10 shadow-sm p-5 min-w-0">
-      <h2 className="text-lg font-semibold text-[#131A24] dark:text-[#E9EDF3] mb-3">{title}</h2>
+      <div className="flex items-baseline justify-between gap-3 mb-3">
+        <h2 className="text-lg font-semibold text-[#131A24] dark:text-[#E9EDF3]">{title}</h2>
+        {titleLink && (
+          <Link href={titleLink.href} className="text-xs font-medium text-[#1F4E9C] dark:text-[#7BA9EE] hover:underline underline-offset-4 shrink-0">
+            {titleLink.label}
+          </Link>
+        )}
+      </div>
       {rows.length === 0 && !showFooter ? (
         <p className="text-sm text-[#5F6B7A] dark:text-[#92A0AF]">{empty}</p>
       ) : (

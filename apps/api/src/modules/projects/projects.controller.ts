@@ -52,6 +52,13 @@ export class ProjectsController {
     return this.projectsService.getCompanyStats(companyId, user.userId, user.role, periodQuery, scopedBuyerId);
   }
 
+  // Все баеры по всем проектам за период (2026-11-27) — литеральный путь до 'GET :id'.
+  @Get('company-stats/buyers')
+  async getCompanyBuyersStats(@Company() companyId: string, @CurrentUser() user: AuthUser, @Query() periodQuery: StatsPeriodDto) {
+    const scopedBuyerId = await resolveScopedBuyerId(this.prisma, user.userId, user.role);
+    return this.projectsService.getCompanyBuyersStats(companyId, user.userId, user.role, periodQuery, scopedBuyerId);
+  }
+
   // Сводка для страницы-пикера журнала реквизитов (запрос пользователя 2026-08-29: "надпись
   // количества записей за сегодня конкретно и сколько времени назад был последний") — литеральный
   // путь до 'GET :id', та же причина, что у company-stats выше.

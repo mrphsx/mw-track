@@ -108,7 +108,7 @@ const CHANNEL_LABEL: Record<string, string> = { all: 'Все', TELEGRAM: 'Telegr
 const PURCHASE_LABEL: Record<string, string> = { all: 'Все', true: 'Только с покупками', false: 'Только без покупок' };
 const DIALOGUE_LABEL: Record<string, string> = { all: 'Все', true: 'Только с диалогом', false: 'Только без диалога' };
 const BOT_ACTIVATED_LABEL: Record<string, string> = { all: 'Все', true: 'Активировали бота', false: 'Не активировали' };
-const AD_SOURCE_LABEL: Record<string, string> = { all: 'Все', FACEBOOK: 'Facebook', TIKTOK: 'TikTok' };
+const AD_SOURCE_LABEL: Record<string, string> = { all: 'Все', FACEBOOK: 'Facebook', TIKTOK: 'TikTok', SNAPCHAT: 'Snapchat' };
 
 // Сколько фильтров реально выставлено — панель фильтров разворачивается сама, если пришли из
 // ссылки с уже выставленным фильтром (запрос пользователя 2026-10-02: кнопка "посмотреть всех"
@@ -235,6 +235,7 @@ export function ClientsFilter({ projectId, value, onChange, containerClassName }
                 <SelectItem value="all">Все</SelectItem>
                 <SelectItem value="FACEBOOK">Facebook</SelectItem>
                 <SelectItem value="TIKTOK">TikTok</SelectItem>
+                <SelectItem value="SNAPCHAT">Snapchat</SelectItem>
               </SelectContent>
             </Select>
           </div>

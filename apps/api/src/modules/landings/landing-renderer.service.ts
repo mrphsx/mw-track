@@ -731,6 +731,8 @@ export class LandingRendererService {
     const trackingData = {
       fbclid: urlParams.get('fbclid'),
       ttclid: urlParams.get('ttclid'),
+      // Snapchat сам дописывает ScCid к ссылке объявления (2026-11-26).
+      scclid: urlParams.get('ScCid') || urlParams.get('sccid'),
       utmSource: urlParams.get('utm_source'),
       utmMedium: urlParams.get('utm_medium'),
       utmCampaign: decodeAdMacro(urlParams.get('utm_campaign')),
@@ -781,6 +783,7 @@ export class LandingRendererService {
       const attribution = {
         fbclid: trackingData.fbclid,
         ttclid: trackingData.ttclid,
+        scclid: trackingData.scclid,
         // ip/userAgent/countryCode (запрос пользователя 2026-07-29, сверка с реальным примером
         // конкурента) — были доступны в trackingData прямо тут же, просто раньше не копировались
         // в этот отдельный кэш, из-за чего PRIVATE_CHANNEL_REQUEST-подписчики никогда не получали
@@ -877,8 +880,23 @@ export class LandingRendererService {
     // Проект не привязан к одной платформе — пикселей одной и той же платформы
     // может быть несколько (несколько FB-аккаунтов и т.п.), поэтому ниже цикл,
     // а не одно фиксированное fbPixelId/ttPixelId.
-    const fbPixels = project.pixels.filter((p) => p.platform === 'FACEBOOK');
-    const ttPixels = project.pixels.filter((p) => p.platform === 'TIKTOK');
+    //
+    // 2026-12-01 (ошибка Meta «Improve your rate of Meta Pixel events covered by Conversions
+    // API»): если в ссылке указан пиксель, в браузер грузится ТОЛЬКО он — ровно как и в CAPI
+    // (TrackingProcessor.sendToPlatforms шлёт событие только в event.pixelId). Раньше в лендинг
+    // грузились все активные пиксели проекта (до 62), каждый получал из браузера PageView чужого
+    // трафика, а через CAPI только свой — покрытие пикселя было ~доля его трафика на проекте.
+    // Без пикселя в ссылке (или с неизвестным кодом) — все пиксели проекта, тоже как в CAPI.
+    const linkPixelId = adMacroData.pixelId;
+    const browserPixels = linkPixelId ? project.pixels.filter((p) => p.id === linkPixelId) : project.pixels;
+    const fbPixels = browserPixels.filter((p) => p.platform === 'FACEBOOK');
+    const ttPixels = browserPixels.filter((p) => p.platform === 'TIKTOK');
+    const scPixels = browserPixels.filter((p) => p.platform === 'SNAPCHAT');
+    // Один ID на PageView для браузерного пикселя и для CAPI (та же ошибка Meta): fbq получает
+    // его как eventID, SDK — через data-pv-event-id и шлёт PageView с idempotencyKey = этот ID,
+    // TrackingService делает его TrackingEvent.eventId, а FacebookCAPIService — event_id.
+    // Раньше браузер получал случайный nanoid, CAPI — свой ID, и Meta не могла их сопоставить.
+    const pageViewEventId = `pv_${nanoid(24)}`;
 
     // Авторедирект (запрос пользователя 2026-07-03) — переиспользует telegramJoinUrl выше вместо
     // повторного построения той же строки.
@@ -945,7 +963,8 @@ export class LandingRendererService {
 <script src="${trackScriptUrl}"
         data-project-id="${project.publicToken}"
         data-api-url="${process.env.API_URL}/api/v1"
-        data-landing-id="${landing.id}"${abTestGroupId ? `\n        data-ab-test-group-id="${abTestGroupId}"` : ''}
+        data-landing-id="${landing.id}"
+        data-pv-event-id="${pageViewEventId}"${abTestGroupId ? `\n        data-ab-test-group-id="${abTestGroupId}"` : ''}
         data-param-map="${paramMapAttr}"${autoRedirectUrl ? `\n        data-auto-redirect-url="${autoRedirectUrl}"` : ''}${autoRedirectUrl && deferAutoRedirect ? `\n        data-auto-redirect-defer="true"` : ''}${landing.leadOnClick === false ? `\n        data-lead-on-click="false"` : ''}${landing.leadOnAutoRedirect ? `\n        data-lead-on-auto-redirect="true"` : ''}${landing.tiktokBrowserHint ? `\n        data-tiktok-browser-hint="true"` : ''}${tiktokHintTextsAttr}${tiktokHintDeferAttr}
         async></script>
 ${
@@ -961,7 +980,7 @@ t.src=v;s=b.getElementsByTagName(e)[0];
 s.parentNode.insertBefore(t,s)}(window,document,'script',
 'https://connect.facebook.net/en_US/fbevents.js');
 ${fbPixels.map((p) => `fbq('init','${p.pixelId}');`).join('\n')}
-fbq('track','PageView',{eventID:'${nanoid(16)}'});
+fbq('track','PageView',{},{eventID:'${pageViewEventId}'});
 </script>
 ${fbPixels
   .map(
@@ -986,6 +1005,19 @@ o.type="text/javascript";o.async=!0;o.src=i+"?sdkid="+e+"&lib="+t;
 var a=document.getElementsByTagName("script")[0];a.parentNode.insertBefore(o,a)};
 ${ttPixels.map((p) => `ttq.load('${p.pixelId}');`).join('\n')}
 ttq.page();}(window,document,'ttq');
+</script>`
+    : ''
+}
+${
+  scPixels.length > 0
+    ? `
+<!-- Snap Pixel -->
+<script>
+(function(e,t,n){if(e.snaptr)return;var a=e.snaptr=function(){a.handleRequest?a.handleRequest.apply(a,arguments):a.queue.push(arguments)};
+a.queue=[];var s='script',r=t.createElement(s);r.async=!0;r.src=n;var u=t.getElementsByTagName(s)[0];
+u.parentNode.insertBefore(r,u);})(window,document,'https://sc-static.net/scevent.min.js');
+${scPixels.map((p) => `snaptr('init',${JSON.stringify(p.pixelId.trim())},{});`).join('\n')}
+snaptr('track','PAGE_VIEW',{client_dedup_id:'${pageViewEventId}'});
 </script>`
     : ''
 }`;

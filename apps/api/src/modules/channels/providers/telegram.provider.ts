@@ -34,6 +34,7 @@ import {
 interface CachedLandingAttribution {
   fbclid?: string | null;
   ttclid?: string | null;
+  scclid?: string | null;
   // Запрос пользователя 2026-07-29 (сверка с реальным примером конкурента) — были доступны в
   // LandingRendererService.trackingData всё это время, просто не копировались в этот кэш (баг),
   // из-за чего PRIVATE_CHANNEL_REQUEST-подписчики уходили в Facebook почти без user_data. fbp
@@ -759,6 +760,7 @@ export class TelegramProvider implements ChannelProvider {
         buyerId: attribution?.buyerRef ?? undefined,
         fbclid: attribution?.fbclid ?? undefined,
         ttclid: attribution?.ttclid ?? undefined,
+        scclid: attribution?.scclid ?? undefined,
         ipAddress: attribution?.ip ?? undefined,
         userAgent: attribution?.userAgent ?? undefined,
         fbp: attribution?.fbp ?? undefined,
@@ -867,7 +869,7 @@ export class TelegramProvider implements ChannelProvider {
     // (клиента для апдейта ещё не существовало в момент чтения), поэтому атрибуция передаётся
     // сюда явно, а updateTracking остаётся для случая, когда клиент уже существовал раньше.
     let attribution: {
-      fbclid?: string; ttclid?: string; ip?: string; userAgent?: string; countryCode?: string; fbp?: string;
+      fbclid?: string; ttclid?: string; scclid?: string; ip?: string; userAgent?: string; countryCode?: string; fbp?: string;
       utmSource?: string; utmCampaign?: string; pixelId?: string;
       adId?: string; adName?: string; adsetId?: string; adsetName?: string; campaignId?: string;
       campaignName?: string; placement?: string; siteSourceName?: string; buyerRef?: string;
@@ -881,6 +883,7 @@ export class TelegramProvider implements ChannelProvider {
         await this.clientsService.updateTracking(String(ctx.from?.id), channel.projectId, {
           fbclid: attribution?.fbclid,
           ttclid: attribution?.ttclid,
+          scclid: attribution?.scclid,
           // Тот же баг, что нашли в findOrCreate/handleJoinRequest (запрос пользователя
           // 2026-07-29) — ip/userAgent/countryCode/fbp были в этом же JSON-блоке всё это время
           // (trackingData в LandingRendererService), просто не читались тут.
@@ -950,6 +953,7 @@ export class TelegramProvider implements ChannelProvider {
           buyerId: attribution?.buyerRef,
           fbclid: attribution?.fbclid,
           ttclid: attribution?.ttclid,
+          scclid: attribution?.scclid,
           ipAddress: attribution?.ip,
           userAgent: attribution?.userAgent,
           countryCode: attribution?.countryCode,

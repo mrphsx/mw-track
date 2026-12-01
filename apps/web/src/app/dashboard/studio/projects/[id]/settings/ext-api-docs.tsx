@@ -122,6 +122,7 @@ const ATTRIBUTION_FIELDS: React.ReactNode[][] = [
   ['fbclid', 'Facebook', <>Параметр <C>fbclid</C> из ссылки клика. Отправляется в FB как <C>fbc</C> — самый сильный сигнал сопоставления.</>],
   ['fbp', 'Facebook', <>Значение cookie <C>_fbp</C> с сайта (вида <C>fb.1.1730800000000.123456789</C>). В FB — <C>fbp</C>.</>],
   ['ttclid', 'TikTok', <>Параметр <C>ttclid</C> из ссылки клика. В TikTok — <C>ad.callback</C>.</>],
+  ['scclid', 'Snapchat', <>Параметр <C>ScCid</C> из ссылки клика (Snapchat добавляет его сам). В Snapchat — <C>sc_click_id</C>.</>],
   ['ip', 'FB + TikTok', <>IP лида в момент клика/визита (IPv4 или IPv6). В FB — <C>client_ip_address</C>, в TikTok — <C>context.ip</C>.</>],
   ['user_agent', 'FB + TikTok', <>User-Agent браузера лида. В FB — <C>client_user_agent</C>, в TikTok — <C>context.user_agent</C>. Передавайте вместе с ip.</>],
   ['country_code', 'Facebook', <>Страна, 2 буквы ISO: CR, GT, MX. В FB — <C>country</C> (хэшируется нами).</>],
@@ -494,7 +495,7 @@ mwtrack_event([
         <ul className="list-disc pl-5 space-y-1">
           <li>Код живёт 24 часа с момента визита на лендинг и одноразовый.</li>
           <li>
-            Подтягивается всё, что лендинг знал о визите: пиксель, баер, кампания/группа/объявление, плейсмент, fbclid/ttclid, fbp, IP,
+            Подтягивается всё, что лендинг знал о визите: пиксель, баер, кампания/группа/объявление, плейсмент, fbclid/ttclid/ScCid, fbp, IP,
             User-Agent, страна, лендинг, A/B-тест.
           </li>
           <li>
@@ -521,7 +522,7 @@ mwtrack_event([
         </p>
         <ul className="list-disc pl-5 space-y-1">
           <li>
-            <b className={FG}>Минимум:</b> <C>fbclid</C> (или <C>ttclid</C> для TikTok) + <C>ip</C> + <C>user_agent</C>.
+            <b className={FG}>Минимум:</b> <C>fbclid</C> (или <C>ttclid</C> для TikTok, <C>scclid</C> для Snapchat) + <C>ip</C> + <C>user_agent</C>.
           </li>
           <li>
             <b className={FG}>Лучше:</b> плюс <C>fbp</C>, <C>country_code</C>, <C>pixel</C>, а на верхнем уровне события — <C>phone</C> и{' '}
@@ -538,7 +539,7 @@ mwtrack_event([
         </ul>
         <Table head={['Поле attribution', 'Куда', 'Описание']} rows={ATTRIBUTION_FIELDS} />
         <p>
-          <b className={FG}>Когда событие уходит в рекламу.</b> Только если у лида есть рекламная атрибуция: пиксель, fbclid, ttclid или ad_id.
+          <b className={FG}>Когда событие уходит в рекламу.</b> Только если у лида есть рекламная атрибуция: пиксель, fbclid, ttclid, scclid или ad_id.
           Лиды без неё считаются в CRM, но в кабинеты не отправляются — чтобы не приписывать рекламе чужие конверсии. Отправку Subscribe,
           отписки и «Диалога» можно выключить во вкладке «События»; покупки отправляются всегда.
         </p>

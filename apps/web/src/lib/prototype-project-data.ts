@@ -152,7 +152,7 @@ export interface PrototypeLeaderboards {
   campaigns: { campaignId: string; campaignName: string | null; clients: number; revenue: number }[];
   // Топ источников — Facebook/TikTok (запрос пользователя 2026-08-18) — см. полный комментарий у
   // classic-версии этого же интерфейса.
-  sources: { source: 'FACEBOOK' | 'TIKTOK'; clients: number; revenue: number }[];
+  sources: { source: 'FACEBOOK' | 'TIKTOK' | 'SNAPCHAT'; clients: number; revenue: number }[];
   // "Без баера/пикселя/кампании/источника" (запрос пользователя 2026-08-09) — см. полный
   // комментарий у classic-версии этого же интерфейса (apps/web/src/app/(dashboard)/projects/[id]/page.tsx).
   buyersUnattributed: PrototypeUnattributedBucket;

@@ -61,12 +61,14 @@ export interface ClientRow {
   // колонка скрывается целиком по роли, поэтому различать эти два случая не нужно.
   fbclid: string | null;
   ttclid: string | null;
+  scclid?: string | null;
 }
 
 // "FB"/"TT" — сокращённо, чтобы не занимать много места в таблице (явный запрос пользователя).
-export function TrafficSourceLabel({ client }: { client: Pick<ClientRow, 'fbclid' | 'ttclid'> }) {
+export function TrafficSourceLabel({ client }: { client: Pick<ClientRow, 'fbclid' | 'ttclid' | 'scclid'> }) {
   if (client.fbclid) return <span title="Facebook">FB</span>;
   if (client.ttclid) return <span title="TikTok">TT</span>;
+  if (client.scclid) return <span title="Snapchat">SC</span>;
   return <span>—</span>;
 }
 

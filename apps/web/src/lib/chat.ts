@@ -57,7 +57,7 @@ export interface ConversationListItem {
   tags: ChatTag[];
   stageId: string | null;
   pinned: boolean; // закреплён у текущего сотрудника (2026-10-25)
-  trafficSource?: 'FB' | 'TT' | null; // площадка по клику рекламы (2026-10-26)
+  trafficSource?: 'FB' | 'TT' | 'SC' | null; // площадка по клику рекламы (2026-10-26)
 }
 
 export type ChatStatus = 'OPEN' | 'WAITING' | 'FINISHED';
@@ -90,7 +90,7 @@ export interface ConversationFilters {
   from?: string;
   to?: string;
   purchase?: 'yes' | 'no' | '';
-  traffic?: 'FB' | 'TT' | 'none' | ''; // источник трафика лида (2026-10-26)
+  traffic?: 'FB' | 'TT' | 'SC' | 'none' | ''; // источник трафика лида (2026-10-26)
   fieldId?: string;
   fieldValue?: string;
   stage?: string;
@@ -139,7 +139,7 @@ export interface ConversationDetail {
   note: string | null;
   stageId: string | null;
   pinned: boolean;
-  trafficSource?: 'FB' | 'TT' | null; // площадка по клику рекламы (2026-10-26)
+  trafficSource?: 'FB' | 'TT' | 'SC' | null; // площадка по клику рекламы (2026-10-26)
 }
 
 export type ChatMediaType = 'photo' | 'video' | 'voice' | 'video_note' | 'audio' | 'document' | 'sticker' | 'animation';

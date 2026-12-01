@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
-import { OmitType } from '@nestjs/swagger';
+import { OmitType, PartialType } from '@nestjs/swagger';
 import { CreatePushDto } from './create-push.dto';
 
 export class RecurrenceDayDto {
@@ -33,7 +33,9 @@ export class CreateRecurringPushDto extends OmitType(CreatePushDto, ['scheduledA
   timezone!: string;
 }
 
-export class UpdateRecurringPushDto {
+// Правка серии (2026-11-29): помимо вкл/выкл, расписания и проектов — контент и фильтр, всё
+// необязательно. messageMedia/buttons: [] очищают поле.
+export class UpdateRecurringPushDto extends PartialType(OmitType(CreatePushDto, ['scheduledAt'] as const)) {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;

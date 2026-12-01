@@ -5,6 +5,7 @@ import { Job } from 'bull';
 import { PrismaService } from '../../prisma/prisma.service';
 import { FacebookCAPIService } from './facebook-capi.service';
 import { TikTokEventsService } from './tiktok-events.service';
+import { SnapchatCapiService } from './snapchat-capi.service';
 import { PixelProvider } from './providers/pixel.provider.interface';
 
 @Processor('tracking-events')
@@ -20,8 +21,9 @@ export class TrackingProcessor {
     private prisma: PrismaService,
     facebookCAPI: FacebookCAPIService,
     tiktokEvents: TikTokEventsService,
+    snapchatCapi: SnapchatCapiService,
   ) {
-    this.providers = { FACEBOOK: facebookCAPI, TIKTOK: tiktokEvents };
+    this.providers = { FACEBOOK: facebookCAPI, TIKTOK: tiktokEvents, SNAPCHAT: snapchatCapi };
   }
 
   @Process('send-to-platforms')

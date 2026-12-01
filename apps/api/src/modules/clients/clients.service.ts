@@ -61,6 +61,7 @@ export interface FindOrCreateClientInput {
   utmTerm?: string;
   fbclid?: string;
   ttclid?: string;
+  scclid?: string;
   subscribedAt?: Date;
   // Вступил в приватный канал не через нашу заявку (запрос пользователя 2026-07-21) — см.
   // Client.externalSubscribedAt в schema.prisma. Используется вместе с markSubscribed: false —
@@ -102,7 +103,7 @@ const FILTER_OPTIONS_CAP = 1000;
 // Поля, описывающие один визит (откуда человек пришёл).
 const ATTRIBUTION_FIELDS = [
   'utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm',
-  'fbclid', 'ttclid', 'landingId', 'abTestGroupId', 'pixelId',
+  'fbclid', 'ttclid', 'scclid', 'landingId', 'abTestGroupId', 'pixelId',
   'adId', 'adName', 'adsetId', 'adsetName', 'campaignId', 'campaignName',
   'placement', 'siteSourceName', 'buyerId',
 ] as const;
@@ -110,9 +111,10 @@ const ATTRIBUTION_FIELDS = [
 type AttributionField = (typeof ATTRIBUTION_FIELDS)[number];
 type AttributionValues = Partial<Record<AttributionField, string | null | undefined>>;
 
-function clickPlatform(v: AttributionValues): 'FACEBOOK' | 'TIKTOK' | null {
+function clickPlatform(v: AttributionValues): 'FACEBOOK' | 'TIKTOK' | 'SNAPCHAT' | null {
   if (v.fbclid) return 'FACEBOOK';
   if (v.ttclid) return 'TIKTOK';
+  if (v.scclid) return 'SNAPCHAT';
   return null;
 }
 
@@ -225,6 +227,7 @@ export class ClientsService {
         utmTerm: data.utmTerm,
         fbclid: data.fbclid,
         ttclid: data.ttclid,
+        scclid: data.scclid,
         fbp: data.fbp,
         countryCode: data.countryCode ?? geo.countryCode,
         pixelId: data.pixelId,
@@ -264,6 +267,7 @@ export class ClientsService {
     data: {
       fbclid?: string;
       ttclid?: string;
+      scclid?: string;
       // Запрос пользователя 2026-07-29 — тот же баг, что нашли для findOrCreate/
       // recordInboundMessage: этот путь (start:<code>, BOT_DIRECT/PERSONAL_DM) раньше вообще
       // не принимал ip/userAgent/fbp/countryCode, хотя они уже есть в том же Redis-блоке
@@ -413,6 +417,7 @@ export class ClientsService {
       // updateTracking ПОСЛЕ этого метода, событие уже уйдёт без неё — см. handleStart).
       fbclid?: string;
       ttclid?: string;
+      scclid?: string;
       // Запрос пользователя 2026-07-29 — тот же гэп, что и в findOrCreate/updateTracking:
       // ip/userAgent/fbp/countryCode доступны в том же атрибуционном блоке, но раньше не
       // объявлялись в этой сигнатуре и терялись здесь тоже.
@@ -464,6 +469,7 @@ export class ClientsService {
         buyerId: data.buyerId,
         fbclid: data.fbclid,
         ttclid: data.ttclid,
+        scclid: data.scclid,
         ipAddress: data.ipAddress,
         userAgent: data.userAgent,
         fbp: data.fbp,
@@ -807,7 +813,7 @@ export class ClientsService {
     // ни для одной роли, отдельная тема, не по этому запросу.
     const enrichedItems = items.map((client) => ({
       ...client,
-      ...(canViewTrafficSource ? {} : { fbclid: null, ttclid: null }),
+      ...(canViewTrafficSource ? {} : { fbclid: null, ttclid: null, scclid: null }),
       crossProjectOverlap: this.buildCrossProjectOverlapField(client.tgUserId, overlapMap, canViewCrossProject),
     }));
 
@@ -931,7 +937,7 @@ export class ClientsService {
       'Канал', 'Страна', 'Город', 'Подписан', 'Бот активен', 'Есть покупка', 'Сумма покупок',
       'Кол-во покупок', 'Дата создания', 'Дата подписки', 'Дата отписки', 'Первый диалог',
       'Источник диалога', 'Лендинг', 'Баер', 'Пиксель', 'Кампания', 'Объявление', 'Группа объявлений',
-      'UTM Source', 'UTM Medium', 'UTM Campaign', 'UTM Content', 'UTM Term', 'fbclid', 'ttclid',
+      'UTM Source', 'UTM Medium', 'UTM Campaign', 'UTM Content', 'UTM Term', 'fbclid', 'ttclid', 'ScCid (Snapchat)',
     ];
 
     const rows: Array<Array<string | number | boolean | null | undefined>> = clients.map((c) => [
@@ -968,6 +974,7 @@ export class ClientsService {
       canViewTrafficSource ? c.utmTerm || '' : '',
       canViewTrafficSource ? c.fbclid || '' : '',
       canViewTrafficSource ? c.ttclid || '' : '',
+      canViewTrafficSource ? c.scclid || '' : '',
     ]);
 
     return withUtf8Bom(buildCsv(headers, rows));
@@ -1029,6 +1036,7 @@ export class ClientsService {
     // в client-filters.dto.ts на предмет того, почему не через TrackingPixel.platform.
     if (filters.adSource === 'FACEBOOK') where.fbclid = { not: null };
     else if (filters.adSource === 'TIKTOK') where.ttclid = { not: null };
+    else if (filters.adSource === 'SNAPCHAT') where.scclid = { not: null };
 
     if (filters.channelType?.length) where.channelType = { in: filters.channelType };
     if (typeof filters.hasPurchase === 'boolean') where.hasPurchase = filters.hasPurchase;

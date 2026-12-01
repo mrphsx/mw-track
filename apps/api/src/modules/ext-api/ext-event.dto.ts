@@ -22,6 +22,8 @@ const toStr = ({ value }: { value: unknown }) => (typeof value === 'number' ? St
 export class ExtAttributionDto {
   @IsOptional() @IsString() @MaxLength(500) fbclid?: string;
   @IsOptional() @IsString() @MaxLength(500) ttclid?: string;
+  // Snapchat: значение параметра ScCid из ссылки объявления.
+  @IsOptional() @IsString() @MaxLength(500) scclid?: string;
   @IsOptional() @IsString() @MaxLength(200) fbp?: string;
   @IsOptional() @IsString() @MaxLength(200) utm_source?: string;
   @IsOptional() @IsString() @MaxLength(200) utm_medium?: string;

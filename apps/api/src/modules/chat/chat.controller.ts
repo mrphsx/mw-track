@@ -302,8 +302,8 @@ class SetConversationStageDto {
   stageId?: string | null;
 }
 
-function parseTraffic(v?: string): 'FB' | 'TT' | 'none' | undefined {
-  return v === 'FB' || v === 'TT' || v === 'none' ? v : undefined;
+function parseTraffic(v?: string): 'FB' | 'TT' | 'SC' | 'none' | undefined {
+  return v === 'FB' || v === 'TT' || v === 'SC' || v === 'none' ? v : undefined;
 }
 
 // Фильтр списка диалогов в том же виде, что и в адресе запроса списка (строки).
@@ -319,7 +319,7 @@ class BroadcastFilterDto {
   @IsOptional() @IsString() @MaxLength(40) from?: string;
   @IsOptional() @IsString() @MaxLength(40) to?: string;
   @IsOptional() @IsIn(['yes', 'no', '']) purchase?: string;
-  @IsOptional() @IsIn(['FB', 'TT', 'none', '']) traffic?: string;
+  @IsOptional() @IsIn(['FB', 'TT', 'SC', 'none', '']) traffic?: string;
   @IsOptional() @IsString() @MaxLength(64) field?: string;
   @IsOptional() @IsString() @MaxLength(200) fieldValue?: string;
   @IsOptional() @IsString() @MaxLength(64) stage?: string;

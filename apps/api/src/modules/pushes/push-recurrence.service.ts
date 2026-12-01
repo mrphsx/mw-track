@@ -118,6 +118,24 @@ export class PushRecurrenceService {
     return r;
   }
 
+  // Полная серия для страницы редактирования (2026-11-29).
+  async getOne(id: string, companyId: string, user: AuthUser) {
+    const r = await this.loadEditable(id, companyId, user);
+    return {
+      id: r.id,
+      name: r.name,
+      messageText: r.messageText,
+      messageMedia: r.messageMedia,
+      buttons: r.buttons,
+      filter: r.filter,
+      projectIds: r.projectIds,
+      days: r.days as unknown as RecurrenceDay[],
+      timezone: r.timezone,
+      isActive: r.isActive,
+      nextRunAt: r.isActive ? r.nextRunAt : null,
+    };
+  }
+
   async update(id: string, companyId: string, user: AuthUser, dto: UpdateRecurringPushDto) {
     const r = await this.loadEditable(id, companyId, user);
     const days = (dto.days ?? (r.days as unknown as RecurrenceDay[])) as RecurrenceDay[];
@@ -133,6 +151,19 @@ export class PushRecurrenceService {
       data.days = days as unknown as Prisma.InputJsonValue;
       data.timezone = timezone;
     }
+    // Контент: проверяется так же, как при создании, с учётом полей, которые не меняются.
+    if (dto.messageText !== undefined || dto.messageMedia !== undefined) {
+      const media = dto.messageMedia !== undefined ? (dto.messageMedia.length ? dto.messageMedia : undefined) : ((r.messageMedia as unknown as CreatePushDto['messageMedia']) ?? undefined);
+      this.pushes.validateContent({ messageText: dto.messageText ?? r.messageText, messageMedia: media });
+    }
+    if (dto.name !== undefined) {
+      if (!dto.name.trim()) throw new BadRequestException('Укажите название рассылки');
+      data.name = dto.name;
+    }
+    if (dto.messageText !== undefined) data.messageText = dto.messageText;
+    if (dto.messageMedia !== undefined) data.messageMedia = dto.messageMedia.length ? (dto.messageMedia as unknown as Prisma.InputJsonValue) : Prisma.JsonNull;
+    if (dto.buttons !== undefined) data.buttons = dto.buttons.length ? (dto.buttons as unknown as Prisma.InputJsonValue) : Prisma.JsonNull;
+    if (dto.filter !== undefined) data.filter = dto.filter as unknown as Prisma.InputJsonValue;
     const willBeActive = dto.isActive ?? r.isActive;
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
     // Включили снова или поменяли расписание — следующий запуск считаем от «сейчас», без досылки

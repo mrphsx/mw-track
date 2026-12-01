@@ -7,6 +7,8 @@ export type EventName = 'PageView' | 'Lead' | 'Subscribe' | 'Purchase' | 'Initia
 export interface EventData {
   fbclid?: string;
   ttclid?: string;
+  scclid?: string;
+  scCookie?: string;
   email?: string;
   phone?: string;
   tgUserId?: string;

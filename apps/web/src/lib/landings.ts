@@ -319,7 +319,18 @@ function buildTrackedLinkParams(
   // неизвестна заранее (проект может держать активными и Facebook, и TikTok пиксели
   // одновременно), поведение остаётся прежним (Facebook-макросы) — тот же принцип, что и раньше,
   // не регрессия, просто нерешённая неоднозначность этого конкретного режима.
-  if (pixel?.platform === 'TIKTOK') {
+  // Snapchat (2026-11-26) — тот же синтаксис {{...}}, что у Facebook, но свои имена: adSet с
+  // заглавной S, имя объявления только как {{creative.name}} ({{ad.name}} Snap официально не
+  // подставляет), placement нет. ScCid Snap дописывает к ссылке сам.
+  if (pixel?.platform === 'SNAPCHAT') {
+    parts.push(`${paramMap.adId}={{ad.id}}`);
+    parts.push(`${paramMap.adName}={{creative.name}}`);
+    parts.push(`${paramMap.adsetId}={{adSet.id}}`);
+    parts.push(`${paramMap.adsetName}={{adSet.name}}`);
+    parts.push(`${paramMap.campaignId}={{campaign.id}}`);
+    parts.push(`${paramMap.campaignName}={{campaign.name}}`);
+    parts.push(`${paramMap.siteSourceName}={{site_source_name}}`);
+  } else if (pixel?.platform === 'TIKTOK') {
     parts.push(`${paramMap.adId}=__CID__`);
     parts.push(`${paramMap.adName}=__CID_NAME__`);
     parts.push(`${paramMap.adsetId}=__AID__`);

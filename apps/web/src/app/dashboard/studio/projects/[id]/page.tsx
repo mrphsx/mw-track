@@ -83,7 +83,7 @@ const FUNNEL_HUE: Record<string, StudioHueName> = {
 
 type LeaderboardCategory = 'buyers' | 'pixels' | 'landings' | 'campaigns' | 'sources';
 
-const SOURCE_LABEL: Record<'FACEBOOK' | 'TIKTOK', string> = { FACEBOOK: 'Facebook', TIKTOK: 'TikTok' };
+const SOURCE_LABEL: Record<'FACEBOOK' | 'TIKTOK' | 'SNAPCHAT', string> = { FACEBOOK: 'Facebook', TIKTOK: 'TikTok', SNAPCHAT: 'Snapchat' };
 
 // Развёрнутая воронка под элементом топа — /projects/:id/leaderboards/:category/funnel,
 // зеркалит классическую страницу проекта (см. LeaderboardFunnelRow там же). pageViews/leads

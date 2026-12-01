@@ -106,7 +106,7 @@ export class NotificationsBotMenuService {
       if (canRevenue) parts.push(`ФД ${num(r.fd)}`, `РД ${num(r.rd)}`, money(r.revenue));
       return `• ${label} — ${parts.join(' · ')}`;
     };
-    const SOURCE_LABEL: Record<string, string> = { FACEBOOK: '🔵 Facebook', TIKTOK: '🎵 TikTok' };
+    const SOURCE_LABEL: Record<string, string> = { FACEBOOK: '🔵 Facebook', TIKTOK: '🎵 TikTok', SNAPCHAT: '👻 Snapchat' };
     lines.push('', '<b>Источники трафика:</b>');
     for (const src of stats.sources) lines.push(srcLine(SOURCE_LABEL[src.source] ?? src.source, src));
     if (stats.sourcesUnattributed) lines.push(srcLine('⚪ Без метки (органика)', stats.sourcesUnattributed));

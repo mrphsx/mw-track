@@ -1,15 +1,20 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { Request } from 'express';
 import { Company } from '../../common/decorators/company.decorator';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PixelsService } from './pixels.service';
+import { PixelTrainingService } from './pixel-training.service';
+import { PixelTrainingOptionsQueryDto, StartPixelTrainingDto } from './dto/pixel-training.dto';
 import { CreatePixelDto } from './dto/create-pixel.dto';
 import { UpdatePixelDto } from './dto/update-pixel.dto';
 import { TestPixelEventDto, TestExistingPixelEventDto } from './dto/test-pixel-event.dto';
 
 @Controller('pixels')
 export class PixelsController {
-  constructor(private pixelsService: PixelsService) {}
+  constructor(
+    private pixelsService: PixelsService,
+    private pixelTraining: PixelTrainingService,
+  ) {}
 
   @Post()
   create(@Company() companyId: string, @Body() dto: CreatePixelDto, @CurrentUser() user: AuthUser) {
@@ -50,6 +55,22 @@ export class PixelsController {
     @Req() req: Request,
   ) {
     return this.pixelsService.sendTestEventForExisting(id, companyId, dto, user.userId, user.role, req);
+  }
+
+  // Обучение пикселя (2026-12-01): источники с количеством событий, запуск, прогресс.
+  @Get(':id/training/options')
+  trainingOptions(@Param('id') id: string, @Company() companyId: string, @CurrentUser() user: AuthUser, @Query() query: PixelTrainingOptionsQueryDto) {
+    return this.pixelTraining.getOptions(id, companyId, user.userId, user.role, query.periodDays);
+  }
+
+  @Get(':id/training')
+  trainingStatus(@Param('id') id: string, @Company() companyId: string, @CurrentUser() user: AuthUser) {
+    return this.pixelTraining.getStatusChecked(id, companyId, user.userId, user.role);
+  }
+
+  @Post(':id/training')
+  startTraining(@Param('id') id: string, @Company() companyId: string, @CurrentUser() user: AuthUser, @Body() dto: StartPixelTrainingDto) {
+    return this.pixelTraining.start(id, companyId, user.userId, user.role, dto);
   }
 
   @Delete(':id')

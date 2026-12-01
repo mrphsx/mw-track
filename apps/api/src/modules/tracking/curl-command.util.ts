@@ -20,6 +20,11 @@ export function buildPixelCurlCommand(
     return `curl -X POST "https://graph.facebook.com/v18.0/${pixelId}/events" -H "Content-Type: application/json" -d '${JSON.stringify(body)}'`;
   }
 
+  if (platform === 'SNAPCHAT') {
+    // requestPayload — полное тело {data:[…], test_event_code?}, access_token — в query (см. SnapchatCapiService).
+    return `curl -X POST "https://tr.snapchat.com/v3/${pixelId}/events?access_token=${accessToken}" -H "Content-Type: application/json" -d '${JSON.stringify(requestPayload)}'`;
+  }
+
   // TikTok: requestPayload — уже ПОЛНОЕ плоское тело запроса (PixelTrackBody, см.
   // TikTokEventsService после сверки со схемой 2026-07-29), БЕЗ обёртки в {data:[...]} — раньше
   // здесь (в getPixelLogs) как раз стояла эта неверная обёртка, оставшаяся от старой, ещё

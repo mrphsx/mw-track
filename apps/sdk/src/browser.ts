@@ -21,6 +21,11 @@
   // fbclid/utm) — landingId привязан к ТЕКУЩЕЙ странице, не должен персистить, если SDK
   // вдруг загрузится на другом лендинге в той же сессии.
   const landingId = script?.getAttribute('data-landing-id') || undefined;
+  // ID первого PageView, общий с браузерным fbq('track','PageView',{},{eventID}) — сервер
+  // кладёт его при отдаче лендинга (2026-12-01, ошибка Meta о покрытии CAPI): с ним Meta
+  // сопоставляет браузерное и серверное событие. На внешних страницах атрибута нет —
+  // тогда сервер генерирует ID сам, как раньше.
+  const pageViewEventId = script?.getAttribute('data-pv-event-id') || undefined;
   // Группа A/B/n-теста, если этот конкретный заход пришёл через её сплит (запрос пользователя
   // 2026-08-20: "группа лэндингов как отдельная сущность со своей статой разделенной") —
   // отсутствует, если лендинг открыт напрямую (даже если он параллельно СОСТОИТ в какой-то
@@ -215,6 +220,8 @@
   const sessionData: Record<string, string | null> = {
     fbclid: urlParams.get('fbclid'),
     ttclid: urlParams.get('ttclid'),
+    // Snapchat дописывает ScCid к ссылке объявления сам (2026-11-26).
+    scclid: urlParams.get('ScCid') || urlParams.get('sccid'),
     utmSource: urlParams.get('utm_source'),
     utmCampaign: decodeAdMacro(urlParams.get('utm_campaign')),
   };
@@ -266,6 +273,8 @@
       // (как fbclid/utm выше), т.к. _fbp может проставиться fbevents.js уже ПОСЛЕ того, как этот
       // скрипт начал выполняться.
       fbp: readCookie('_fbp'),
+      // _scid — кука пикселя Snap (sc_cookie1 в Conversions API).
+      scCookie: readCookie('_scid'),
       visitorId: getVisitorId(),
       ...stored,
       ...extraData,
@@ -313,10 +322,30 @@
   };
   (window as unknown as { tcrm: unknown }).tcrm = tcrm;
 
+  // Первый PageView ждёт куку _fbp до 1,5 с (2026-12-01): fbevents.js ставит её чуть позже
+  // нашего скрипта, и раньше 96% серверных PageView уходили в CAPI без fbp — второго ключа
+  // сопоставления. Ждём, только если на странице есть пиксель Facebook; кука не появилась —
+  // отправляем без неё. keepalive в track() сохраняет запрос при уходе со страницы.
+  function sendInitialPageView() {
+    const extra = pageViewEventId ? { idempotencyKey: pageViewEventId } : {};
+    const hasFbPixel = typeof (window as unknown as { fbq?: unknown }).fbq === 'function';
+    if (!hasFbPixel || readCookie('_fbp')) {
+      track('PageView', extra);
+      return;
+    }
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      if (readCookie('_fbp') || Date.now() - startedAt >= 1500) {
+        clearInterval(timer);
+        track('PageView', extra);
+      }
+    }, 100);
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => track('PageView'));
+    document.addEventListener('DOMContentLoaded', sendInitialPageView);
   } else {
-    track('PageView');
+    sendInitialPageView();
   }
 
   // Добавляет ?fbp=... к ссылке на /tg-redirect, если cookie уже доступна — сам редирект-
@@ -715,7 +744,7 @@
     }
     if (parsed.searchParams.has('code')) return url;
 
-    const namesToForward = ['fbclid', 'ttclid', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', ...Object.values(paramMap)];
+    const namesToForward = ['fbclid', 'ttclid', 'ScCid', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', ...Object.values(paramMap)];
     let changed = false;
     for (const name of namesToForward) {
       if (parsed.searchParams.has(name)) continue;

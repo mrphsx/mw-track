@@ -14,11 +14,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { STUDIO_CARD, StudioLinkButton, StudioPill } from '../../../ui';
 
-type BotLinkSource = 'FACEBOOK' | 'TIKTOK' | 'TELEGRAM_ADS' | 'OTHER';
+type BotLinkSource = 'FACEBOOK' | 'TIKTOK' | 'SNAPCHAT' | 'TELEGRAM_ADS' | 'OTHER';
 
 const SOURCE_LABEL: Record<BotLinkSource, string> = {
   FACEBOOK: 'Facebook',
   TIKTOK: 'TikTok',
+  SNAPCHAT: 'Snapchat',
   TELEGRAM_ADS: 'Telegram Ads',
   OTHER: 'Другое',
 };
@@ -26,6 +27,7 @@ const SOURCE_LABEL: Record<BotLinkSource, string> = {
 const SOURCE_HINT: Record<BotLinkSource, string> = {
   FACEBOOK: 'В ссылку уже вставлены макросы {{ad.id}} и {{campaign.id}} — Facebook сам подставит id объявления и кампании.',
   TIKTOK: 'В ссылку уже вставлены макросы __CID__ и __CAMPAIGN_ID__ — TikTok сам подставит id объявления и кампании.',
+  SNAPCHAT: 'В ссылку уже вставлен макрос {{ad.id}} — Snapchat сам подставит id объявления (id кампании не помещается: у Snapchat id длинные, а Telegram ограничивает ссылку 64 символами).',
   TELEGRAM_ADS: 'Статичная ссылка — Telegram Ads не подставляет макросы. Для разных объявлений создайте отдельные ссылки.',
   OTHER: 'Статичная ссылка — для любого другого источника. Разные креативы — разные ссылки.',
 };

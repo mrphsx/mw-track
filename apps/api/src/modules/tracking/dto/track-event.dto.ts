@@ -19,6 +19,16 @@ export class TrackEventDto {
   @IsString()
   ttclid?: string;
 
+  // Snapchat (2026-11-26): клик-ID из параметра ScCid ссылки объявления и кука _scid пикселя Snap
+  // (в Conversions API это user_data.sc_click_id и user_data.sc_cookie1).
+  @IsOptional()
+  @IsString()
+  scclid?: string;
+
+  @IsOptional()
+  @IsString()
+  scCookie?: string;
+
   // Facebook Browser ID (_fbp cookie) — читается SDK на клике по кнопке Telegram
   // (apps/sdk/src/browser.ts), запрос пользователя 2026-07-29.
   @IsOptional()

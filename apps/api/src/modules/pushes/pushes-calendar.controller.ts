@@ -37,6 +37,11 @@ export class PushesCalendarController {
     return this.recurrence.create(companyId, user, dto);
   }
 
+  @Get('recurring/:id')
+  getRecurring(@Param('id') id: string, @Company() companyId: string, @CurrentUser() user: AuthUser) {
+    return this.recurrence.getOne(id, companyId, user);
+  }
+
   @Patch('recurring/:id')
   updateRecurring(@Param('id') id: string, @Company() companyId: string, @CurrentUser() user: AuthUser, @Body() dto: UpdateRecurringPushDto) {
     return this.recurrence.update(id, companyId, user, dto);

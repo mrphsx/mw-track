@@ -7,6 +7,7 @@ import { dailyBucketSql, resolveStatsPeriod, projectPeriodWindowsSql } from '../
 import { StatsPeriodDto } from '../../common/dto/stats-period.dto';
 import { PermissionsService } from '../../common/permissions/permissions.service';
 import { formatUserName } from '../../common/user-name.util';
+import { AD_SOURCES, AdSource, adSourceSql, hasAdSourceSql, noAdSourceSql } from '../../common/ad-source.util';
 import { ChannelsService } from '../channels/channels.service';
 import { FunnelConfigService } from '../funnel/funnel-config.service';
 import { legacyFunnelConfig, leadStageLabel, parseFunnelConfigInput, resolveFunnelConfig } from '../../common/funnel-config';
@@ -261,7 +262,7 @@ export class ProjectsService {
     ]);
 
     const window = { periodQuery, scopedBuyerId };
-    const sourceExpr = Prisma.sql`CASE WHEN c."fbclid" IS NOT NULL THEN 'FACEBOOK' WHEN c."ttclid" IS NOT NULL THEN 'TIKTOK' END`;
+    const sourceExpr = adSourceSql('c');
     // Топ баеров — только проекты, где выдано STATS_VIEW_TEAM_LEADERBOARDS, и не баеру со
     // "своими клиентами" (то же условие, что у GET .../leaderboards на странице проекта).
     const buyerProjectIds = scopedBuyerId ? [] : leaderboardProjectIds;
@@ -308,7 +309,7 @@ export class ProjectsService {
       // «Без баера» / «Без источника» (2026-10-21) — клиенты и покупки без этих меток раньше на
       // главной не показывались нигде, и сумма таблиц не сходилась с итогом.
       buyersUnattributed: buyerMap ? (buyerMap.get(UNATTRIBUTED_KEY) ?? zeroRow) : null,
-      sources: (['FACEBOOK', 'TIKTOK'] as const).map((source) => ({ source, ...(sourceMap.get(source) ?? zeroRow) })),
+      sources: AD_SOURCES.map((source) => ({ source, ...(sourceMap.get(source) ?? zeroRow) })),
       sourcesUnattributed: sourceMap.get(UNATTRIBUTED_KEY) ?? zeroRow,
     };
   }
@@ -321,6 +322,88 @@ export class ProjectsService {
   // только "наши" (subscribedAt не пуст). ФД/РД/сумма — покупки в окне только по проектам с
   // STATS_VIEW_REVENUE, "первый/повторный" — по всей истории клиента, как в getProjectStats.
   // dimension — статичный SQL-фрагмент из вызывающего кода, не пользовательский ввод.
+  // Все баеры по всем проектам за период (запрос пользователя 2026-11-27: "статистику каждого
+  // баера по всем проектам по конкретному периоду — касса, ПДП, диалоги"). Тот же хелпер и те же
+  // права, что у топ-5 на главной (STATS_VIEW_TEAM_LEADERBOARDS, деньги — STATS_VIEW_REVENUE),
+  // поэтому цифры совпадают с главной и страницами проектов по определению. Ключ измерения —
+  // баер|проект: одной парой запросов получаем и итог по баеру, и разбивку по проектам.
+  async getCompanyBuyersStats(companyId: string, userId: string, role: UserRole, periodQuery: StatsPeriodDto, scopedBuyerId?: string) {
+    // Только владелец компании (запрос пользователя 2026-11-27) — та же явная проверка, что у
+    // журнала реквизитов: @Roles() не отличает OWNER от ADMIN (одинаковый ранг).
+    if (role !== UserRole.OWNER) throw new ForbiddenException('Страница доступна только владельцу компании');
+    if (scopedBuyerId) return { buyers: null, unattributed: null };
+    const [leaderboardProjectIds, revenueProjectIds] = await Promise.all([
+      this.getAccessibleProjectIds(companyId, userId, role, Permission.STATS_VIEW_TEAM_LEADERBOARDS),
+      this.getAccessibleProjectIds(companyId, userId, role, Permission.STATS_VIEW_REVENUE),
+    ]);
+    if (leaderboardProjectIds.length === 0) return { buyers: null, unattributed: null };
+
+    const map = await this.aggregateByClientDimension(
+      Prisma.raw(`COALESCE(c."buyerId", '${UNATTRIBUTED_KEY}') || '|' || c."projectId"`),
+      leaderboardProjectIds,
+      revenueProjectIds.filter((id) => leaderboardProjectIds.includes(id)),
+      { periodQuery },
+    );
+
+    const zero = (): AggregatedRow => ({ clients: 0, dialogues: 0, fd: 0, rd: 0, revenue: 0 });
+    const add = (into: AggregatedRow, r: AggregatedRow) => {
+      into.clients += r.clients;
+      into.dialogues += r.dialogues;
+      into.fd += r.fd;
+      into.rd += r.rd;
+      into.revenue += r.revenue;
+    };
+    const byBuyer = new Map<string, { total: AggregatedRow; projects: Map<string, AggregatedRow> }>();
+    for (const [key, row] of map) {
+      const sep = key.lastIndexOf('|');
+      const buyerId = key.slice(0, sep);
+      const projectId = key.slice(sep + 1);
+      let b = byBuyer.get(buyerId);
+      if (!b) {
+        b = { total: zero(), projects: new Map() };
+        byBuyer.set(buyerId, b);
+      }
+      add(b.total, row);
+      b.projects.set(projectId, row);
+    }
+
+    const projectIds = [...new Set([...byBuyer.values()].flatMap((b) => [...b.projects.keys()]))];
+    const buyerIds = [...byBuyer.keys()].filter((id) => id !== UNATTRIBUTED_KEY);
+    const [projects, users] = await Promise.all([
+      this.prisma.project.findMany({ where: { id: { in: projectIds }, companyId }, select: { id: true, name: true } }),
+      this.prisma.user.findMany({
+        where: { id: { in: buyerIds }, companyId },
+        select: { id: true, firstName: true, lastName: true, email: true, role: true, deletedAt: true },
+      }),
+    ]);
+    const projectName = new Map(projects.map((p) => [p.id, p.name]));
+    const userById = new Map(users.map((u) => [u.id, u]));
+
+    const toProjects = (m: Map<string, AggregatedRow>) =>
+      [...m.entries()]
+        .map(([projectId, row]) => ({ projectId, projectName: projectName.get(projectId) ?? '—', ...row }))
+        .sort((a, b) => b.revenue - a.revenue || b.clients - a.clients);
+
+    const buyers = buyerIds
+      .map((buyerId) => {
+        const b = byBuyer.get(buyerId)!;
+        const u = userById.get(buyerId);
+        return {
+          buyerId,
+          name: u ? formatUserName(u) : 'Некорректный ID баера',
+          email: u?.email ?? null,
+          role: u?.role ?? null,
+          isDeleted: !!u?.deletedAt,
+          ...b.total,
+          projects: toProjects(b.projects),
+        };
+      })
+      .sort((a, b) => b.revenue - a.revenue || b.clients - a.clients || b.dialogues - a.dialogues);
+
+    const none = byBuyer.get(UNATTRIBUTED_KEY);
+    return { buyers, unattributed: none ? { ...none.total, projects: toProjects(none.projects) } : null };
+  }
+
   private async aggregateByClientDimension(
     dimension: Prisma.Sql,
     projectIds: string[],
@@ -1139,15 +1222,15 @@ requests.post(
       // реальная колонка — поэтому GROUP BY по CASE-выражению, а не по имени столбца.
       this.prisma.$queryRaw<{ source: string; clients: bigint; revenue: string | null }[]>`
         SELECT
-          CASE WHEN c."fbclid" IS NOT NULL THEN 'FACEBOOK' WHEN c."ttclid" IS NOT NULL THEN 'TIKTOK' END as source,
+          ${adSourceSql('c')} as source,
           COUNT(DISTINCT c.id) FILTER (WHERE c."subscribedAt" >= ${since} AND c."subscribedAt" < ${until}) as clients,
           COALESCE(SUM(p.amount) FILTER (WHERE p."createdAt" >= ${since} AND p."createdAt" < ${until}), 0) as revenue
         FROM "Client" c
         LEFT JOIN "Purchase" p ON p."clientId" = c.id AND c."subscribedAt" IS NOT NULL
         WHERE c."projectId" = ${id} AND c."deletedAt" IS NULL
-          AND (c."fbclid" IS NOT NULL OR c."ttclid" IS NOT NULL)
+          AND ${hasAdSourceSql('c')}
           ${buyerFilterSql}
-        GROUP BY CASE WHEN c."fbclid" IS NOT NULL THEN 'FACEBOOK' WHEN c."ttclid" IS NOT NULL THEN 'TIKTOK' END
+        GROUP BY ${adSourceSql('c')}
         ORDER BY revenue DESC, clients DESC
         LIMIT 5
       `,
@@ -1183,8 +1266,8 @@ requests.post(
           COALESCE(SUM(p.amount) FILTER (WHERE c."pixelId" IS NULL AND p."createdAt" >= ${since} AND p."createdAt" < ${until} ${buyerFilterSql}), 0) as "pixelsRevenue",
           COUNT(DISTINCT c.id) FILTER (WHERE c."campaignId" IS NULL AND c."subscribedAt" >= ${since} AND c."subscribedAt" < ${until} ${buyerFilterSql}) as "campaignsClients",
           COALESCE(SUM(p.amount) FILTER (WHERE c."campaignId" IS NULL AND p."createdAt" >= ${since} AND p."createdAt" < ${until} ${buyerFilterSql}), 0) as "campaignsRevenue",
-          COUNT(DISTINCT c.id) FILTER (WHERE c."fbclid" IS NULL AND c."ttclid" IS NULL AND c."subscribedAt" >= ${since} AND c."subscribedAt" < ${until} ${buyerFilterSql}) as "sourcesClients",
-          COALESCE(SUM(p.amount) FILTER (WHERE c."fbclid" IS NULL AND c."ttclid" IS NULL AND p."createdAt" >= ${since} AND p."createdAt" < ${until} ${buyerFilterSql}), 0) as "sourcesRevenue",
+          COUNT(DISTINCT c.id) FILTER (WHERE ${noAdSourceSql('c')} AND c."subscribedAt" >= ${since} AND c."subscribedAt" < ${until} ${buyerFilterSql}) as "sourcesClients",
+          COALESCE(SUM(p.amount) FILTER (WHERE ${noAdSourceSql('c')} AND p."createdAt" >= ${since} AND p."createdAt" < ${until} ${buyerFilterSql}), 0) as "sourcesRevenue",
           COUNT(DISTINCT c.id) FILTER (WHERE (c."landingId" IS NULL OR NOT EXISTS (SELECT 1 FROM "Landing" lx WHERE lx.id = c."landingId" AND lx."projectId" = ${id} AND lx."deletedAt" IS NULL)) AND c."subscribedAt" >= ${since} AND c."subscribedAt" < ${until} ${buyerFilterSql}) as "landingsClients",
           COALESCE(SUM(p.amount) FILTER (WHERE (c."landingId" IS NULL OR NOT EXISTS (SELECT 1 FROM "Landing" lx WHERE lx.id = c."landingId" AND lx."projectId" = ${id} AND lx."deletedAt" IS NULL)) AND p."createdAt" >= ${since} AND p."createdAt" < ${until} ${buyerFilterSql}), 0) as "landingsRevenue"
         FROM "Client" c
@@ -1240,7 +1323,7 @@ requests.post(
       // 'FACEBOOK'/'TIKTOK' (тот же формат, что уже принимает ClientFiltersDto.adSource),
       // подпись под конкретную платформу — на фронте, тем же паттерном, что channelType→"TG".
       sources: sourceRows.map((r) => ({
-        source: r.source as 'FACEBOOK' | 'TIKTOK',
+        source: r.source as AdSource,
         clients: Number(r.clients),
         revenue: Number(r.revenue || 0),
       })),
@@ -1361,15 +1444,15 @@ requests.post(
     // sources — только 2 возможных значения (FACEBOOK/TIKTOK), LIMIT/cap тут чисто формальность.
     const rows = await this.prisma.$queryRaw<{ source: string; clients: bigint; revenue: string | null }[]>`
       SELECT
-        CASE WHEN c."fbclid" IS NOT NULL THEN 'FACEBOOK' WHEN c."ttclid" IS NOT NULL THEN 'TIKTOK' END as source,
+        ${adSourceSql('c')} as source,
         COUNT(DISTINCT c.id) FILTER (WHERE c."subscribedAt" >= ${since} AND c."subscribedAt" < ${until}) as clients,
         COALESCE(SUM(p.amount) FILTER (WHERE p."createdAt" >= ${since} AND p."createdAt" < ${until}), 0) as revenue
       FROM "Client" c
       LEFT JOIN "Purchase" p ON p."clientId" = c.id AND c."subscribedAt" IS NOT NULL
       WHERE c."projectId" = ${id} AND c."deletedAt" IS NULL
-        AND (c."fbclid" IS NOT NULL OR c."ttclid" IS NOT NULL)
+        AND ${hasAdSourceSql('c')}
         ${buyerFilterSql}
-      GROUP BY CASE WHEN c."fbclid" IS NOT NULL THEN 'FACEBOOK' WHEN c."ttclid" IS NOT NULL THEN 'TIKTOK' END
+      GROUP BY ${adSourceSql('c')}
       ORDER BY revenue DESC, clients DESC
       LIMIT ${FULL_LIST_CAP}
     `;
@@ -1432,7 +1515,7 @@ requests.post(
       buyers: Prisma.sql`c."buyerId" IS NULL`,
       pixels: Prisma.sql`c."pixelId" IS NULL`,
       campaigns: Prisma.sql`c."campaignId" IS NULL`,
-      sources: Prisma.sql`c."fbclid" IS NULL AND c."ttclid" IS NULL`,
+      sources: noAdSourceSql('c'),
       landings: Prisma.sql`(c."landingId" IS NULL OR NOT ${liveLandingSql(Prisma.sql`c."landingId"`)})`,
     };
     const eventNone: Partial<Record<typeof category, Prisma.Sql>> = {
@@ -1685,34 +1768,34 @@ requests.post(
   // буквально 'FACEBOOK'/'TIKTOK' (не настоящие id из БД), поэтому WHERE — явные предикаты по
   // fbclid/ttclid, а не IN (ids) по колонке.
   private async getSourcesFunnel(projectId: string, ids: string[], since: Date, until: Date, buyerId?: string) {
-    const wantFacebook = ids.includes('FACEBOOK');
-    const wantTiktok = ids.includes('TIKTOK');
+    const wanted = ids.filter((id): id is AdSource => (AD_SOURCES as readonly string[]).includes(id));
+    if (!wanted.length) return ids.map((id) => ({ id, subscribes: 0, dialogues: 0, purchases: 0, revenue: 0 }));
     const clientBuyerSql = buyerId ? Prisma.sql`AND "buyerId" = ${buyerId}` : Prisma.empty;
     const purchaseBuyerSql = buyerId ? Prisma.sql`AND c."buyerId" = ${buyerId}` : Prisma.empty;
 
     const [clientRows, purchaseRows] = await Promise.all([
       this.prisma.$queryRaw<{ source: string; subscribes: number; dialogues: number }[]>`
         SELECT
-          CASE WHEN "fbclid" IS NOT NULL THEN 'FACEBOOK' WHEN "ttclid" IS NOT NULL THEN 'TIKTOK' END as source,
+          ${adSourceSql()} as source,
           COUNT(*) FILTER (WHERE "subscribedAt" >= ${since} AND "subscribedAt" < ${until})::int as subscribes,
           COUNT(*) FILTER (WHERE "firstDialogueAt" >= ${since} AND "firstDialogueAt" < ${until} AND "subscribedAt" IS NOT NULL AND "subscribedAt" <= "firstDialogueAt")::int as dialogues
         FROM "Client"
         WHERE "projectId" = ${projectId} AND "deletedAt" IS NULL
-          AND ((${wantFacebook} AND "fbclid" IS NOT NULL) OR (${wantTiktok} AND "ttclid" IS NOT NULL))
+          AND ${adSourceSql()} IN (${Prisma.join(wanted)})
           ${clientBuyerSql}
-        GROUP BY CASE WHEN "fbclid" IS NOT NULL THEN 'FACEBOOK' WHEN "ttclid" IS NOT NULL THEN 'TIKTOK' END
+        GROUP BY ${adSourceSql()}
       `,
       this.prisma.$queryRaw<{ source: string; purchases: number; revenue: string | null }[]>`
         SELECT
-          CASE WHEN c."fbclid" IS NOT NULL THEN 'FACEBOOK' WHEN c."ttclid" IS NOT NULL THEN 'TIKTOK' END as source,
+          ${adSourceSql('c')} as source,
           COUNT(p.id)::int as purchases, COALESCE(SUM(p.amount), 0) as revenue
         FROM "Purchase" p
         JOIN "Client" c ON c.id = p."clientId" AND c."subscribedAt" IS NOT NULL
         WHERE c."projectId" = ${projectId} AND c."deletedAt" IS NULL
-          AND ((${wantFacebook} AND c."fbclid" IS NOT NULL) OR (${wantTiktok} AND c."ttclid" IS NOT NULL))
+          AND ${adSourceSql('c')} IN (${Prisma.join(wanted)})
           AND p."createdAt" >= ${since} AND p."createdAt" < ${until}
           ${purchaseBuyerSql}
-        GROUP BY CASE WHEN c."fbclid" IS NOT NULL THEN 'FACEBOOK' WHEN c."ttclid" IS NOT NULL THEN 'TIKTOK' END
+        GROUP BY ${adSourceSql('c')}
       `,
     ]);
 

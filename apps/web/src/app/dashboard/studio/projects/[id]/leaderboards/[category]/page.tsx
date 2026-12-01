@@ -30,7 +30,7 @@ const CLIENTS_COLUMN_LABEL: Record<Category, string> = {
   campaigns: 'клиентов',
   sources: 'клиентов',
 };
-const SOURCE_LABEL: Record<string, string> = { FACEBOOK: 'Facebook', TIKTOK: 'TikTok' };
+const SOURCE_LABEL: Record<string, string> = { FACEBOOK: 'Facebook', TIKTOK: 'TikTok', SNAPCHAT: 'Snapchat' };
 
 interface LeaderboardFullItem {
   id: string;

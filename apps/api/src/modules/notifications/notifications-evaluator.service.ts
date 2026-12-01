@@ -449,7 +449,7 @@ function composeMessages<T extends { type: NotificationType; text: string; group
 const MAX_GROUP_LINES = 8;
 
 function pixelName(p: { platform: string; pixelId: string; label: string | null }): string {
-  const platform = p.platform === 'TIKTOK' ? 'TikTok' : 'Facebook';
+  const platform = p.platform === 'TIKTOK' ? 'TikTok' : p.platform === 'SNAPCHAT' ? 'Snapchat' : 'Facebook';
   const id = p.pixelId.trim();
   const label = p.label?.trim();
   if (!label) return escapeTelegramHtml(`${platform} ${id}`);

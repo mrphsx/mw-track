@@ -1322,6 +1322,8 @@ model Client {
   // Трекинг
   fbclid      String?
   ttclid      String?
+  // Клик-ID Snapchat (параметр ScCid в ссылке объявления, 2026-11-26) — тот же смысл, что fbclid/ttclid.
+  scclid      String?
   utmSource   String?
   utmMedium   String?
   utmCampaign String?
@@ -1528,7 +1530,7 @@ model TrackingPixel {
 
   pixelId       String // Facebook Pixel ID / TikTok Pixel Code
   accessToken   String // CAPI / Events API access token
-  testEventCode String? // только Facebook, для отладки CAPI
+  testEventCode String? // Facebook и Snapchat, для отладки CAPI
 
   isActive Boolean @default(true)
 
@@ -2170,6 +2172,7 @@ enum TelegramMode {
 enum PixelPlatform {
   FACEBOOK
   TIKTOK
+  SNAPCHAT
 }
 
 enum ProjectStatus {
@@ -2326,6 +2329,7 @@ model NotificationAlertState {
 enum BotLinkSource {
   FACEBOOK
   TIKTOK
+  SNAPCHAT
   TELEGRAM_ADS
   OTHER
 }

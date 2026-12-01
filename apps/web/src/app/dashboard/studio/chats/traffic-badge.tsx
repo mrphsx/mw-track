@@ -4,9 +4,11 @@
 const STYLE = {
   FB: { label: 'FB', title: 'Пришёл из Facebook', className: 'bg-[#1877F2]/12 text-[#1877F2] dark:bg-[#1877F2]/25 dark:text-[#6EA8FF]' },
   TT: { label: 'TT', title: 'Пришёл из TikTok', className: 'bg-[#FE2C55]/12 text-[#E0144A] dark:bg-[#FE2C55]/20 dark:text-[#FF6B8B]' },
+  // Snapchat — фирменный жёлтый фоном, текст тёмный (жёлтый текст не читается на светлом фоне).
+  SC: { label: 'SC', title: 'Пришёл из Snapchat', className: 'bg-[#FFFC00] text-[#1F1F1F] dark:bg-[#FFFC00]/85 dark:text-[#111]' },
 } as const;
 
-export function TrafficBadge({ source }: { source?: 'FB' | 'TT' | null }) {
+export function TrafficBadge({ source }: { source?: 'FB' | 'TT' | 'SC' | null }) {
   if (!source) return null;
   const s = STYLE[source];
   return (
